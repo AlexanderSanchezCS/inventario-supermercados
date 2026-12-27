@@ -1,6 +1,7 @@
 package ec.edu.inventario.nodo.exclusionmutua.ricartagrawala;
 
 import ec.edu.inventario.nodo.mensajeria.Mensaje;
+import ec.edu.inventario.nodo.inventario.*;
 import ec.edu.inventario.nodo.mensajeria.MensajeriaService;
 import ec.edu.inventario.nodo.mensajeria.RelojLogico;
 import jakarta.annotation.PreDestroy;
@@ -24,7 +25,7 @@ public class RicartAgrawalaService {
 
     public record EstadoOperacion(UUID operacionId, int nodo, String recurso,
                                   String estado, long prioridad, long epoca,
-                                  Long inicioMs, Long finMs) {}
+                                  Long inicioMs, Long finMs, ResultadoVenta resultado) {}
     public record Evento(long secuencia, String tipo, UUID operacionId,
                          int origen, int destino, String recurso, long prioridad) {}
 
@@ -32,13 +33,16 @@ public class RicartAgrawalaService {
         final UUID id = UUID.randomUUID();
         final String recurso;
         final int duracionMs;
+        final VentaSolicitada venta;
+        ResultadoVenta resultado;
         String estado = "EN_COLA_LOCAL";
         long prioridad;
         Long inicioMs, finMs;
 
-        Operacion(String recurso, int duracionMs) {
+        Operacion(String recurso, int duracionMs, VentaSolicitada venta) {
             this.recurso = recurso;
             this.duracionMs = duracionMs;
+            this.venta = venta;
         }
     }
 
@@ -50,6 +54,7 @@ public class RicartAgrawalaService {
     }
 
     private final MensajeriaService mensajes;
+    private final InventarioClient inventario;
     private final RelojLogico reloj;
     private final int nodo;
     private final Set<Integer> otros;
@@ -60,9 +65,10 @@ public class RicartAgrawalaService {
     private final ExecutorService ejecutor = Executors.newFixedThreadPool(4);
     private long secuencia;
 
-    public RicartAgrawalaService(MensajeriaService mensajes, RelojLogico reloj,
+    public RicartAgrawalaService(MensajeriaService mensajes, RelojLogico reloj, InventarioClient inventario,
                                 @Value("${cluster.epoch}") long epoca) {
         this.mensajes = mensajes;
+        this.inventario = inventario;
         this.reloj = reloj;
         this.nodo = mensajes.nodoId();
         this.epoca = epoca;
@@ -77,10 +83,18 @@ public class RicartAgrawalaService {
     }
 
     public synchronized EstadoOperacion solicitar(String clave, int duracionMs) {
-        if (!recursoValido(clave) || duracionMs < 50 || duracionMs > 5000) {
+        return solicitar(clave, duracionMs, null);
+    }
+
+    public synchronized EstadoOperacion solicitarVenta(SolicitudVenta solicitud) {
+        return solicitar(solicitud.recurso(), 0, solicitud.venta());
+    }
+
+    private EstadoOperacion solicitar(String clave, int duracionMs, VentaSolicitada venta) {
+        if (!recursoValido(clave) || (venta == null && (duracionMs < 50 || duracionMs > 5000))) {
             throw new IllegalArgumentException("Recurso producto:sucursal; duracionMs entre 50 y 5000");
         }
-        Operacion op = new Operacion(clave, duracionMs);
+        Operacion op = new Operacion(clave, duracionMs, venta);
         locales.put(op.id, op);
         Recurso r = recurso(clave);
         r.colaLocal.addLast(op);
@@ -94,7 +108,7 @@ public class RicartAgrawalaService {
 
     private EstadoOperacion vista(Operacion op) {
         return new EstadoOperacion(op.id, nodo, op.recurso, op.estado,
-                op.prioridad, epoca, op.inicioMs, op.finMs);
+                op.prioridad, epoca, op.inicioMs, op.finMs, op.resultado);
     }
 
     public synchronized Optional<EstadoOperacion> estado(UUID id) {
@@ -187,10 +201,20 @@ public class RicartAgrawalaService {
             log.info("ENTRA_SECCION_CRITICA RICART_AGRAWALA N{} recurso={} op={}", nodo, op.recurso, op.id);
         }
         try {
-            Thread.sleep(op.duracionMs);
+            if (op.venta == null) {
+                Thread.sleep(op.duracionMs);
+            } else {
+                ResultadoVenta resultado = inventario.descontar(op.venta, op.id, nodo,
+                        ALGORITMO, epoca, op.recurso);
+                synchronized (this) { op.resultado = resultado; }
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             synchronized (this) { op.estado = "ERROR"; }
+            return;
+        } catch (RuntimeException e) {
+            synchronized (this) { op.estado = "ERROR"; }
+            log.error("Resultado de venta incierto; se retienen las respuestas diferidas", e);
             return;
         }
         synchronized (this) {

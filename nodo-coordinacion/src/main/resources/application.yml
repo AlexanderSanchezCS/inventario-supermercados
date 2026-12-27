@@ -9,6 +9,8 @@ spring:
     port: 5672
     username: ${RABBITMQ_USER:inventario}
     password: ${RABBITMQ_PASSWORD:inventario_dev}
+    template:
+      reply-timeout: 10s
     listener:
       simple:
         default-requeue-rejected: false

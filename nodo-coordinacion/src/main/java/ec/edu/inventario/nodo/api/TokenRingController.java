@@ -1,5 +1,6 @@
 package ec.edu.inventario.nodo.api;
 
+import ec.edu.inventario.nodo.inventario.SolicitudVenta;
 import ec.edu.inventario.nodo.exclusionmutua.tokenring.TokenRingService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,16 @@ public class TokenRingController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     public TokenRingService.EstadoOperacion solicitar(@RequestBody SolicitudPrueba solicitud) {
         return service.solicitar(solicitud.recurso(), solicitud.duracionMs());
+    }
+
+    @PostMapping("/ventas")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public TokenRingService.EstadoOperacion venta(@RequestBody SolicitudVenta solicitud) {
+        try {
+            return service.solicitarVenta(solicitud);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
     }
 
     @GetMapping("/solicitudes/{id}")

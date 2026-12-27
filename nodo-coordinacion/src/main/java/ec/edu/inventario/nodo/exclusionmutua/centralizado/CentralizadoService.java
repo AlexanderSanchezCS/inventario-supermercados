@@ -2,6 +2,7 @@ package ec.edu.inventario.nodo.exclusionmutua.centralizado;
 
 import ec.edu.inventario.nodo.coordinador.CoordinadorActual;
 import ec.edu.inventario.nodo.mensajeria.Mensaje;
+import ec.edu.inventario.nodo.inventario.*;
 import ec.edu.inventario.nodo.mensajeria.MensajeriaService;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -22,37 +23,42 @@ public class CentralizadoService {
     private static final Pattern RECURSO = Pattern.compile("[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64}");
 
     public record EstadoOperacion(UUID operacionId, int nodo, String recurso,
-                                  String estado, long epoca, Long inicioMs, Long finMs) {}
+                                  String estado, long epoca, Long inicioMs, Long finMs, ResultadoVenta resultado) {}
 
     private static final class Operacion {
         final UUID id = UUID.randomUUID();
         final int nodo;
         final String recurso;
         final int duracionMs;
+        final VentaSolicitada venta;
+        ResultadoVenta resultado;
         final CoordinadorActual.Estado coordinador;
         String estado = "PENDIENTE";
         Long inicioMs, finMs;
 
-        Operacion(int nodo, String recurso, int duracionMs, CoordinadorActual.Estado coordinador) {
+        Operacion(int nodo, String recurso, int duracionMs, CoordinadorActual.Estado coordinador, VentaSolicitada venta) {
             this.nodo = nodo;
             this.recurso = recurso;
             this.duracionMs = duracionMs;
+            this.venta = venta;
             this.coordinador = coordinador;
         }
 
         synchronized EstadoOperacion vista() {
-            return new EstadoOperacion(id, nodo, recurso, estado, coordinador.epoca(), inicioMs, finMs);
+            return new EstadoOperacion(id, nodo, recurso, estado, coordinador.epoca(), inicioMs, finMs, resultado);
         }
     }
 
     private final MensajeriaService mensajes;
+    private final InventarioClient inventario;
     private final CoordinadorActual coordinador;
     private final TablaPermisos tabla = new TablaPermisos();
     private final Map<UUID, Operacion> locales = new ConcurrentHashMap<>();
     private final ExecutorService ejecutor = Executors.newFixedThreadPool(4);
 
-    public CentralizadoService(MensajeriaService mensajes, CoordinadorActual coordinador) {
+    public CentralizadoService(MensajeriaService mensajes, CoordinadorActual coordinador, InventarioClient inventario) {
         this.mensajes = mensajes;
+        this.inventario = inventario;
         this.coordinador = coordinador;
         if (!mensajes.nodos().contains(coordinador.actual().nodoId())) {
             throw new IllegalArgumentException("Coordinador fuera de CLUSTER_NODES");
@@ -64,10 +70,18 @@ public class CentralizadoService {
     }
 
     public EstadoOperacion solicitar(String recurso, int duracionMs) {
-        if (!recursoValido(recurso) || duracionMs < 50 || duracionMs > 5000) {
+        return solicitar(recurso, duracionMs, null);
+    }
+
+    public EstadoOperacion solicitarVenta(SolicitudVenta solicitud) {
+        return solicitar(solicitud.recurso(), 0, solicitud.venta());
+    }
+
+    private EstadoOperacion solicitar(String recurso, int duracionMs, VentaSolicitada venta) {
+        if (!recursoValido(recurso) || (venta == null && (duracionMs < 50 || duracionMs > 5000))) {
             throw new IllegalArgumentException("Recurso producto:sucursal; duracionMs entre 50 y 5000");
         }
-        Operacion op = new Operacion(mensajes.nodoId(), recurso, duracionMs, coordinador.actual());
+        Operacion op = new Operacion(mensajes.nodoId(), recurso, duracionMs, coordinador.actual(), venta);
         locales.put(op.id, op);
         try {
             mensajes.enviar(ALGORITMO, "REQUEST", op.coordinador.nodoId(), op.id,
@@ -156,13 +170,21 @@ public class CentralizadoService {
         }
         log.info("ENTRA_SECCION_CRITICA N{} recurso={} op={}", op.nodo, op.recurso, op.id);
         try {
-            // Simulación temporal: en la siguiente fase se reemplaza
-            // por el descuento transaccional real en ms-inventario.
-            Thread.sleep(op.duracionMs);
+            if (op.venta == null) {
+                Thread.sleep(op.duracionMs);
+            } else {
+                ResultadoVenta resultado = inventario.descontar(op.venta, op.id, op.nodo,
+                        ALGORITMO, op.coordinador.epoca(), op.recurso);
+                synchronized (op) { op.resultado = resultado; }
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             synchronized (op) { op.estado = "ERROR"; }
             // Fallo cerrado: no emitir RELEASE al interrumpir el ensayo.
+            return;
+        } catch (RuntimeException e) {
+            synchronized (op) { op.estado = "ERROR"; }
+            log.error("Resultado de venta incierto; se retiene el permiso", e);
             return;
         }
         synchronized (op) {

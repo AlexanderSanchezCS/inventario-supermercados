@@ -60,3 +60,36 @@ services:
       NODE_ID: "4"
     ports:
       - "127.0.0.1:8084:8080"
+
+  postgres-inventario:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: inventario
+      POSTGRES_USER: inventario
+      POSTGRES_PASSWORD: inventario_dev
+    volumes:
+      - inventario-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventario -d inventario"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ms-inventario:
+    build: ./ms-inventario
+    image: inventario/ms-inventario:dev
+    environment:
+      <<: *node-env
+      DATABASE_URL: jdbc:postgresql://postgres-inventario:5432/inventario
+      DATABASE_USER: inventario
+      DATABASE_PASSWORD: inventario_dev
+    depends_on:
+      postgres-inventario:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8085:8080"
+
+volumes:
+  inventario-data:

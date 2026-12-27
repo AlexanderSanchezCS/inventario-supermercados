@@ -1,6 +1,7 @@
 package ec.edu.inventario.nodo.exclusionmutua.tokenring;
 
 import ec.edu.inventario.nodo.mensajeria.Mensaje;
+import ec.edu.inventario.nodo.inventario.*;
 import ec.edu.inventario.nodo.mensajeria.MensajeriaService;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -24,7 +25,7 @@ public class TokenRingService {
 
     public record EstadoOperacion(UUID operacionId, int nodo, String recurso,
                                   String estado, long epoca, Long salto,
-                                  Long inicioMs, Long finMs) {}
+                                  Long inicioMs, Long finMs, ResultadoVenta resultado) {}
     public record EstadoRecurso(int nodo, String recurso, UUID tokenId,
                                 long ultimoSalto, boolean tieneToken,
                                 boolean detenerSolicitado, boolean detenido,
@@ -36,11 +37,14 @@ public class TokenRingService {
         final UUID id = UUID.randomUUID();
         final String recurso;
         final int duracionMs;
+        final VentaSolicitada venta;
+        ResultadoVenta resultado;
         String estado = "EN_COLA_LOCAL";
         Long salto, inicioMs, finMs;
-        Operacion(String recurso, int duracionMs) {
+        Operacion(String recurso, int duracionMs, VentaSolicitada venta) {
             this.recurso = recurso;
             this.duracionMs = duracionMs;
+            this.venta = venta;
         }
     }
 
@@ -55,6 +59,7 @@ public class TokenRingService {
     }
 
     private final MensajeriaService mensajes;
+    private final InventarioClient inventario;
     private final int nodo;
     private final long epoca;
     private final Set<Integer> miembros;
@@ -64,8 +69,9 @@ public class TokenRingService {
     private final ScheduledExecutorService ejecutor = Executors.newScheduledThreadPool(4);
     private long secuencia;
 
-    public TokenRingService(MensajeriaService mensajes, @Value("${cluster.epoch}") long epoca) {
+    public TokenRingService(MensajeriaService mensajes, InventarioClient inventario, @Value("${cluster.epoch}") long epoca) {
         this.mensajes = mensajes;
+        this.inventario = inventario;
         this.nodo = mensajes.nodoId();
         this.miembros = mensajes.nodos();
         this.epoca = epoca;
@@ -84,7 +90,7 @@ public class TokenRingService {
 
     private EstadoOperacion vista(Operacion op) {
         return new EstadoOperacion(op.id, nodo, op.recurso, op.estado, epoca,
-                op.salto, op.inicioMs, op.finMs);
+                op.salto, op.inicioMs, op.finMs, op.resultado);
     }
 
     private EstadoRecurso vista(String clave, Recurso r) {
@@ -94,15 +100,23 @@ public class TokenRingService {
     }
 
     public synchronized EstadoOperacion solicitar(String clave, int duracionMs) {
+        return solicitar(clave, duracionMs, null);
+    }
+
+    public synchronized EstadoOperacion solicitarVenta(SolicitudVenta solicitud) {
+        return solicitar(solicitud.recurso(), 0, solicitud.venta());
+    }
+
+    private EstadoOperacion solicitar(String clave, int duracionMs, VentaSolicitada venta) {
         validar(clave);
-        if (duracionMs < 50 || duracionMs > 5000) {
+        if (venta == null && (duracionMs < 50 || duracionMs > 5000)) {
             throw new IllegalArgumentException("duracionMs entre 50 y 5000");
         }
         Recurso r = recurso(clave);
         if (r.detenerSolicitado || r.motor.detenido() || r.errorEnvio) {
             throw new IllegalStateException("Recurso detenido o en fallo");
         }
-        Operacion op = new Operacion(clave, duracionMs);
+        Operacion op = new Operacion(clave, duracionMs, venta);
         locales.put(op.id, op);
         r.pendientes.addLast(op);
         programarVisita(clave, r);
@@ -202,11 +216,30 @@ public class TokenRingService {
         log.info("ENTRA_SECCION_CRITICA TOKEN_RING N{} recurso={} op={} salto={}",
                 nodo, clave, op.id, token.salto());
         try {
-            ejecutor.schedule(() -> finalizar(clave, r, op), op.duracionMs, TimeUnit.MILLISECONDS);
+            if (op.venta == null) {
+                ejecutor.schedule(() -> finalizar(clave, r, op), op.duracionMs, TimeUnit.MILLISECONDS);
+            } else {
+                ejecutor.execute(() -> ejecutarVenta(clave, r, op));
+            }
         } catch (RejectedExecutionException e) {
             op.estado = "ERROR";
             r.errorEnvio = true;
             log.error("Sección crítica no completada; token retenido", e);
+        }
+    }
+
+    private void ejecutarVenta(String clave, Recurso r, Operacion op) {
+        try {
+            // RPC en hilo de trabajo, nunca mientras se posee el monitor del servicio.
+            ResultadoVenta resultado = inventario.descontar(op.venta, op.id, nodo, ALGORITMO, epoca, clave);
+            synchronized (this) { op.resultado = resultado; }
+            finalizar(clave, r, op);
+        } catch (RuntimeException e) {
+            synchronized (this) {
+                op.estado = "ERROR";
+                r.errorEnvio = true;
+            }
+            log.error("Resultado de venta incierto; se retiene el token", e);
         }
     }
 

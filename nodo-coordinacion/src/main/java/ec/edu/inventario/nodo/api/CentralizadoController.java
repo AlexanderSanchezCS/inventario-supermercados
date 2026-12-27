@@ -1,5 +1,6 @@
 package ec.edu.inventario.nodo.api;
 
+import ec.edu.inventario.nodo.inventario.SolicitudVenta;
 import ec.edu.inventario.nodo.exclusionmutua.centralizado.CentralizadoService;
 import ec.edu.inventario.nodo.exclusionmutua.centralizado.TablaPermisos;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -27,6 +28,16 @@ public class CentralizadoController {
     public CentralizadoService.EstadoOperacion solicitar(@RequestBody SolicitudPrueba solicitud) {
         try {
             return service.solicitar(solicitud.recurso(), solicitud.duracionMs());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    @PostMapping("/ventas")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public CentralizadoService.EstadoOperacion venta(@RequestBody SolicitudVenta solicitud) {
+        try {
+            return service.solicitarVenta(solicitud);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
