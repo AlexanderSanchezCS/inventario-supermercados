@@ -6,6 +6,7 @@ import ec.edu.inventario.nodo.mensajeria.MensajeriaService;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
@@ -14,6 +15,7 @@ import java.util.concurrent.*;
 import java.util.regex.Pattern;
 
 @Service
+@ConditionalOnProperty(name = "cluster.mutex-algorithm", havingValue = "CENTRALIZADO", matchIfMissing = true)
 public class CentralizadoService {
     private static final Logger log = LoggerFactory.getLogger(CentralizadoService.class);
     public static final String ALGORITMO = "CENTRALIZADO";

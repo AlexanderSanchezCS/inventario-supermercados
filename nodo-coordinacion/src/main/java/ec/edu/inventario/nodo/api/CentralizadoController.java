@@ -2,6 +2,7 @@ package ec.edu.inventario.nodo.api;
 
 import ec.edu.inventario.nodo.exclusionmutua.centralizado.CentralizadoService;
 import ec.edu.inventario.nodo.exclusionmutua.centralizado.TablaPermisos;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
+@ConditionalOnProperty(name = "cluster.mutex-algorithm", havingValue = "CENTRALIZADO", matchIfMissing = true)
 @RequestMapping("/api/centralizado")
 public class CentralizadoController {
     private final CentralizadoService service;

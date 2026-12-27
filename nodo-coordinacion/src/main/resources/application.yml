@@ -22,3 +22,4 @@ cluster:
   queue: inventario.nodo.${cluster.node-id}
   coordinator-id: ${COORDINATOR_ID:4}
   epoch: ${CLUSTER_EPOCH:1}
+  mutex-algorithm: ${MUTEX_ALGORITHM:CENTRALIZADO}
