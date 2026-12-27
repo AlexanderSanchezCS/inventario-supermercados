@@ -104,9 +104,38 @@ services:
     ports:
       - "127.0.0.1:8085:8080"
 
+  postgres-catalogo:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: catalogo
+      POSTGRES_USER: catalogo
+      POSTGRES_PASSWORD: catalogo_dev
+    volumes:
+      - catalogo-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalogo -d catalogo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ms-catalogo:
+    build: ./ms-catalogo
+    image: inventario/ms-catalogo:dev
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres-catalogo:5432/catalogo
+      DATABASE_USER: catalogo
+      DATABASE_PASSWORD: catalogo_dev
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+    depends_on:
+      postgres-catalogo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8086:8080"
+
 volumes:
   inventario-data:
   replica-nodo1:
   replica-nodo2:
   replica-nodo3:
   replica-nodo4:
+  catalogo-data:
