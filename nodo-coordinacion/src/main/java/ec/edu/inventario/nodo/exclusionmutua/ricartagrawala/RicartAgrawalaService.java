@@ -87,6 +87,9 @@ public class RicartAgrawalaService {
     }
 
     public synchronized EstadoOperacion solicitarVenta(SolicitudVenta solicitud) {
+        if (solicitud.pausarAntesDeInventario()) {
+            throw new IllegalArgumentException("Pausa de prueba disponible solo para servidor centralizado");
+        }
         return solicitar(solicitud.recurso(), 0, solicitud.venta());
     }
 

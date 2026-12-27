@@ -20,3 +20,17 @@ CREATE TABLE IF NOT EXISTS operacion_inventario (
     version_resultante BIGINT,
     creada_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+
+-- Migración no destructiva: conserva las ventas de las fases anteriores.
+ALTER TABLE operacion_inventario ADD COLUMN IF NOT EXISTS coordinador_id INTEGER;
+
+CREATE TABLE IF NOT EXISTS control_escritura (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    epoca BIGINT NOT NULL CHECK (epoca > 0),
+    coordinador_id INTEGER NOT NULL,
+    algoritmo VARCHAR(32) NOT NULL
+        CHECK (algoritmo IN ('CENTRALIZADO','RICART_AGRAWALA','TOKEN_RING')),
+    habilitada BOOLEAN NOT NULL,
+    actualizada_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

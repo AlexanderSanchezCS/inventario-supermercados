@@ -23,5 +23,6 @@ spring:
         max-concurrency: 2
 cluster:
   nodes: "${CLUSTER_NODES:1,2,3,4}"
+  coordinator-id: ${COORDINATOR_ID:4}
   epoch: ${CLUSTER_EPOCH:1}
   mutex-algorithm: ${MUTEX_ALGORITHM:CENTRALIZADO}

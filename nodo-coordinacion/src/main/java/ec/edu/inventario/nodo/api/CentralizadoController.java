@@ -43,6 +43,18 @@ public class CentralizadoController {
         }
     }
 
+    @PostMapping("/pruebas/reanudar/{id}")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public CentralizadoService.EstadoOperacion reanudar(@PathVariable("id") UUID id) {
+        try {
+            return service.reanudarPrueba(id);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+        }
+    }
+
     @GetMapping("/solicitudes/{id}")
     public CentralizadoService.EstadoOperacion estado(@PathVariable("id") UUID id) {
         return service.estado(id).orElseThrow(() ->

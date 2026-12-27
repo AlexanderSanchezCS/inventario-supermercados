@@ -31,16 +31,18 @@ public class CentralizadoService {
         final String recurso;
         final int duracionMs;
         final VentaSolicitada venta;
+        final CountDownLatch reanudar;
         ResultadoVenta resultado;
         final CoordinadorActual.Estado coordinador;
         String estado = "PENDIENTE";
         Long inicioMs, finMs;
 
-        Operacion(int nodo, String recurso, int duracionMs, CoordinadorActual.Estado coordinador, VentaSolicitada venta) {
+        Operacion(int nodo, String recurso, int duracionMs, CoordinadorActual.Estado coordinador, VentaSolicitada venta, boolean pausar) {
             this.nodo = nodo;
             this.recurso = recurso;
             this.duracionMs = duracionMs;
             this.venta = venta;
+            this.reanudar = pausar ? new CountDownLatch(1) : null;
             this.coordinador = coordinador;
         }
 
@@ -70,18 +72,18 @@ public class CentralizadoService {
     }
 
     public EstadoOperacion solicitar(String recurso, int duracionMs) {
-        return solicitar(recurso, duracionMs, null);
+        return solicitar(recurso, duracionMs, null, false);
     }
 
     public EstadoOperacion solicitarVenta(SolicitudVenta solicitud) {
-        return solicitar(solicitud.recurso(), 0, solicitud.venta());
+        return solicitar(solicitud.recurso(), 0, solicitud.venta(), solicitud.pausarAntesDeInventario());
     }
 
-    private EstadoOperacion solicitar(String recurso, int duracionMs, VentaSolicitada venta) {
+    private EstadoOperacion solicitar(String recurso, int duracionMs, VentaSolicitada venta, boolean pausar) {
         if (!recursoValido(recurso) || (venta == null && (duracionMs < 50 || duracionMs > 5000))) {
             throw new IllegalArgumentException("Recurso producto:sucursal; duracionMs entre 50 y 5000");
         }
-        Operacion op = new Operacion(mensajes.nodoId(), recurso, duracionMs, coordinador.actual(), venta);
+        Operacion op = new Operacion(mensajes.nodoId(), recurso, duracionMs, coordinador.actual(), venta, pausar);
         locales.put(op.id, op);
         try {
             mensajes.enviar(ALGORITMO, "REQUEST", op.coordinador.nodoId(), op.id,
@@ -91,6 +93,19 @@ public class CentralizadoService {
             throw e;
         }
         return op.vista();
+    }
+
+    /** Pausa explícita solo para la prueba de un permiso activo durante el cambio de época. */
+    public EstadoOperacion reanudarPrueba(UUID id) {
+        Operacion op = locales.get(id);
+        if (op == null) throw new IllegalArgumentException("Operacion desconocida");
+        synchronized (op) {
+            if (!"PAUSADA_CON_PERMISO".equals(op.estado) || op.reanudar == null) {
+                throw new IllegalStateException("La operación no está pausada con permiso");
+            }
+            op.reanudar.countDown();
+            return op.vista();
+        }
     }
 
     public Optional<EstadoOperacion> estado(UUID id) {
@@ -166,15 +181,24 @@ public class CentralizadoService {
     private void ejecutarSeccionCritica(Operacion op) {
         synchronized (op) {
             op.inicioMs = System.currentTimeMillis();
-            op.estado = "EN_SECCION_CRITICA";
+            op.estado = op.reanudar == null ? "EN_SECCION_CRITICA" : "PAUSADA_CON_PERMISO";
         }
         log.info("ENTRA_SECCION_CRITICA N{} recurso={} op={}", op.nodo, op.recurso, op.id);
         try {
+            if (op.reanudar != null) {
+                // No liberar por timeout: un permiso pausado sigue requiriendo
+                // una resolución explícita del escenario de prueba.
+                if (!op.reanudar.await(90, TimeUnit.SECONDS)) {
+                    synchronized (op) { op.estado = "ERROR"; }
+                    return;
+                }
+                synchronized (op) { op.estado = "EN_SECCION_CRITICA"; }
+            }
             if (op.venta == null) {
                 Thread.sleep(op.duracionMs);
             } else {
                 ResultadoVenta resultado = inventario.descontar(op.venta, op.id, op.nodo,
-                        ALGORITMO, op.coordinador.epoca(), op.recurso);
+                        ALGORITMO, op.coordinador.nodoId(), op.coordinador.epoca(), op.recurso);
                 synchronized (op) { op.resultado = resultado; }
             }
         } catch (InterruptedException e) {

@@ -19,20 +19,17 @@ import java.util.stream.Collectors;
 public class InventarioService {
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private final JdbcTemplate jdbc;
-    private final long epoca;
-    private final String algoritmo;
+    private final ControlEscrituraService control;
     private final Set<Integer> nodos;
 
     public record Stock(String productoId, String sucursalId, int stock, long version) {}
     private record Registro(String producto, String sucursal, int cantidad,
                             String estado, Integer stock, Long version) {}
 
-    public InventarioService(JdbcTemplate jdbc, @Value("${cluster.epoch}") long epoca,
-                             @Value("${cluster.mutex-algorithm}") String algoritmo,
+    public InventarioService(JdbcTemplate jdbc, ControlEscrituraService control,
                              @Value("${cluster.nodes}") String miembros) {
         this.jdbc = jdbc;
-        this.epoca = epoca;
-        this.algoritmo = algoritmo;
+        this.control = control;
         this.nodos = Arrays.stream(miembros.split(",")).map(String::trim)
                 .map(Integer::parseInt).collect(Collectors.toUnmodifiableSet());
     }
@@ -74,9 +71,13 @@ public class InventarioService {
             throw new IllegalArgumentException("Cantidad invalida");
         }
 
-        // Validación provisional para la configuración de este ensayo.
-        // NO constituye fencing persistente ni prueba el permiso distribuido.
-        if (cmd.epoca() != epoca || !algoritmo.equals(cmd.algoritmo()) || !nodos.contains(cmd.nodo())) {
+        // Validación de fencing contra el estado duradero: bloquear la
+        // fila hasta finalizar la misma transacción de descuento.
+        ControlEscrituraService.Estado vigente = control.bloquearDuranteVenta();
+        if (!vigente.habilitada() || cmd.epoca() != vigente.epoca()
+                || !vigente.algoritmo().equals(cmd.algoritmo()) || !nodos.contains(cmd.nodo())
+                || ("CENTRALIZADO".equals(cmd.algoritmo()) &&
+                    (cmd.coordinadorId() == null || cmd.coordinadorId() != vigente.coordinadorId()))) {
             return resultado(cmd, "PERMISO_INVALIDO", null, null, false);
         }
 
@@ -84,10 +85,10 @@ public class InventarioService {
         // PostgreSQL serializa la colisión de venta_id entre clientes concurrentes.
         int creado = jdbc.update("""
                 INSERT INTO operacion_inventario
-                    (venta_id, permiso_id, nodo_id, algoritmo, epoca, producto_id, sucursal_id, cantidad, estado)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE')
+                    (venta_id, permiso_id, nodo_id, algoritmo, coordinador_id, epoca, producto_id, sucursal_id, cantidad, estado)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE')
                 ON CONFLICT (venta_id) DO NOTHING
-                """, cmd.ventaId(), cmd.permisoId(), cmd.nodo(), cmd.algoritmo(), cmd.epoca(),
+                """, cmd.ventaId(), cmd.permisoId(), cmd.nodo(), cmd.algoritmo(), cmd.coordinadorId(), cmd.epoca(),
                 cmd.productoId(), cmd.sucursalId(), cmd.cantidad());
 
         if (creado == 0) {

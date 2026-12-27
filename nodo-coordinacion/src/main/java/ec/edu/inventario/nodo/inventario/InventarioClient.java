@@ -11,7 +11,7 @@ import java.util.UUID;
 /** RPC RabbitMQ a ms-inventario. Si no hay respuesta cierta, no autoriza liberar el permiso. */
 @Component
 public class InventarioClient {
-    private record ComandoVenta(UUID ventaId, UUID permisoId, int nodo, String algoritmo,
+    private record ComandoVenta(UUID ventaId, UUID permisoId, int nodo, String algoritmo, Integer coordinadorId,
                                 long epoca, String productoId, String sucursalId, int cantidad) {}
     private final RabbitTemplate rabbit;
     private final ObjectMapper json;
@@ -23,10 +23,15 @@ public class InventarioClient {
 
     public ResultadoVenta descontar(VentaSolicitada venta, UUID permisoId, int nodo,
                                      String algoritmo, long epoca, String recurso) {
+        return descontar(venta, permisoId, nodo, algoritmo, null, epoca, recurso);
+    }
+
+    public ResultadoVenta descontar(VentaSolicitada venta, UUID permisoId, int nodo,
+                                     String algoritmo, Integer coordinadorId, long epoca, String recurso) {
         String[] partes = recurso.split(":", -1);
         if (partes.length != 2) throw new IllegalArgumentException("Recurso invalido");
         ComandoVenta cmd = new ComandoVenta(venta.ventaId(), permisoId, nodo, algoritmo,
-                epoca, partes[0], partes[1], venta.cantidad());
+                coordinadorId, epoca, partes[0], partes[1], venta.cantidad());
         try {
             Object respuesta = rabbit.convertSendAndReceive("inventario.escrituras",
                     "venta.descontar", json.writeValueAsString(cmd));
