@@ -1,5 +1,9 @@
 # Fase 2: comunicación entre nodos
 
+> Este documento describe el punto de partida histórico. Para el contrato
+> vigente de exclusión mutua, inventario y coordinación, consultar
+> [entrega-exclusion-mutua.md](entrega-exclusion-mutua.md) y las fases 03–08.
+
 ## Uso
 Desde la raíz del repositorio:
 

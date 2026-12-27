@@ -4,11 +4,22 @@ server:
 spring:
   application:
     name: nodo-coordinacion
+  datasource:
+    url: ${REPLICA_DB_URL:jdbc:h2:mem:replica}
+    username: sa
+    password: ""
+    hikari:
+      maximum-pool-size: 3
+  sql:
+    init:
+      mode: always
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: 5672
     username: ${RABBITMQ_USER:inventario}
     password: ${RABBITMQ_PASSWORD:inventario_dev}
+    template:
+      reply-timeout: 10s
     listener:
       simple:
         default-requeue-rejected: false
@@ -20,3 +31,7 @@ cluster:
   nodes: "${CLUSTER_NODES:1,2,3,4}"
   exchange: inventario.nodos
   queue: inventario.nodo.${cluster.node-id}
+  coordinator-id: ${COORDINATOR_ID:4}
+  epoch: ${CLUSTER_EPOCH:1}
+  mutex-algorithm: ${MUTEX_ALGORITHM:CENTRALIZADO}
+  replica-queue: inventario.replica.${cluster.node-id}

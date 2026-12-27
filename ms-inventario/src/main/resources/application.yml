@@ -1,0 +1,32 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: ms-inventario
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/inventario}
+    username: ${DATABASE_USER:inventario}
+    password: ${DATABASE_PASSWORD:inventario_dev}
+    hikari:
+      maximum-pool-size: 5
+  sql:
+    init:
+      mode: always
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    username: ${RABBITMQ_USER:inventario}
+    password: ${RABBITMQ_PASSWORD:inventario_dev}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        default-requeue-rejected: false
+        concurrency: 2
+        max-concurrency: 2
+cluster:
+  nodes: "${CLUSTER_NODES:1,2,3,4}"
+  coordinator-id: ${COORDINATOR_ID:4}
+  epoch: ${CLUSTER_EPOCH:1}
+  mutex-algorithm: ${MUTEX_ALGORITHM:CENTRALIZADO}

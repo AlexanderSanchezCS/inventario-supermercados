@@ -3,7 +3,11 @@ x-node-env: &node-env
   RABBITMQ_USER: inventario
   RABBITMQ_PASSWORD: inventario_dev
   CLUSTER_NODES: "1,2,3,4"
+  COORDINATOR_ID: "${COORDINATOR_ID:-4}"
+  CLUSTER_EPOCH: "${CLUSTER_EPOCH:-1}"
+  MUTEX_ALGORITHM: "${MUTEX_ALGORITHM:-CENTRALIZADO}"
   JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+  REPLICA_DB_URL: "jdbc:h2:file:/app/replica/data/inventario;DB_CLOSE_ON_EXIT=FALSE"
 
 x-node: &node
   build: ./nodo-coordinacion
@@ -33,6 +37,8 @@ services:
       NODE_ID: "1"
     ports:
       - "127.0.0.1:8081:8080"
+    volumes:
+      - replica-nodo1:/app/replica
 
   nodo2:
     <<: *node
@@ -41,6 +47,8 @@ services:
       NODE_ID: "2"
     ports:
       - "127.0.0.1:8082:8080"
+    volumes:
+      - replica-nodo2:/app/replica
 
   nodo3:
     <<: *node
@@ -49,6 +57,8 @@ services:
       NODE_ID: "3"
     ports:
       - "127.0.0.1:8083:8080"
+    volumes:
+      - replica-nodo3:/app/replica
 
   nodo4:
     <<: *node
@@ -57,3 +67,42 @@ services:
       NODE_ID: "4"
     ports:
       - "127.0.0.1:8084:8080"
+    volumes:
+      - replica-nodo4:/app/replica
+
+  postgres-inventario:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: inventario
+      POSTGRES_USER: inventario
+      POSTGRES_PASSWORD: inventario_dev
+    volumes:
+      - inventario-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventario -d inventario"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ms-inventario:
+    build: ./ms-inventario
+    image: inventario/ms-inventario:dev
+    environment:
+      <<: *node-env
+      DATABASE_URL: jdbc:postgresql://postgres-inventario:5432/inventario
+      DATABASE_USER: inventario
+      DATABASE_PASSWORD: inventario_dev
+    depends_on:
+      postgres-inventario:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8085:8080"
+
+volumes:
+  inventario-data:
+  replica-nodo1:
+  replica-nodo2:
+  replica-nodo3:
+  replica-nodo4:
