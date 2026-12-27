@@ -16,7 +16,7 @@ Proyecto integrador de Sistemas Distribuidos (UNL). Microservicios con Spring Bo
 | ms-inventario | Stock por sucursal y producto, Outbox |
 | ms-ventas | Solicitudes y confirmaciones idempotentes |
 | nodo-coordinacion | Nodos N1 a N4 con los algoritmos |
-| frontend | Panel de monitoreo (React) |
+| frontend | Panel de monitoreo (React y Web STOMP), http://localhost:3000 |
 | pruebas | Pruebas de concurrencia y fallos |
 | docs | Documento técnico y diagramas |
 

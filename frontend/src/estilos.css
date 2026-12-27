@@ -1,0 +1,87 @@
+:root {
+  --tinta: #1a2733;
+  --suave: #56636f;
+  --linea: #c9d2da;
+  --fondo: #ffffff;
+  --banda: #eef3f7;
+  --lider: #ffe08a;
+  --alerta: #b3261e;
+  color-scheme: light;
+  font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  font-size: 16px;
+  color: var(--tinta);
+  background: var(--fondo);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1500px; margin: 0 auto; padding: 28px 32px 48px; }
+h1 { font-size: 2.25rem; line-height: 1.15; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+h2 { font-size: 1.0625rem; margin: 0; font-weight: 600; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 28px; }
+header p { margin: 6px 0 0; color: var(--suave); }
+button, select { font: inherit; font-size: .9375rem; color: inherit; background: var(--fondo); border: 1px solid #8795a1; border-radius: 4px; padding: 5px 10px; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { background: var(--banda); }
+button:disabled, select:disabled { opacity: .5; cursor: default; }
+button.principal { background: var(--tinta); border-color: var(--tinta); color: #fff; padding: 9px 16px; white-space: nowrap; }
+button.principal:hover:not(:disabled) { background: #33475a; }
+:focus-visible { outline: 3px solid #0b5cad; outline-offset: 2px; }
+.error, .fallo { color: var(--alerta); }
+.nota { color: var(--suave); margin: 8px 0 0; min-height: 1.4em; font-size: .9375rem; }
+
+.barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 12px; }
+.barra h2 { margin-right: auto; }
+.enlace { font-size: .9375rem; color: var(--suave); }
+.enlace.error { color: var(--alerta); }
+
+.carriles { display: grid; grid-template-columns: 372px minmax(0, 1fr); border-block: 1px solid var(--linea); }
+.ficha { height: 92px; display: grid; grid-template-columns: 58px 1fr auto; align-items: center; gap: 10px; padding: 0 14px 0 12px; border-bottom: 1px solid var(--linea); }
+.ficha:last-child { border-bottom: 0; }
+.ficha.lider { background: var(--lider); }
+.ficha.detenido { color: var(--suave); }
+.ficha.detenido .identidad strong { text-decoration: line-through; }
+.identidad { display: flex; align-items: center; gap: 7px; }
+.identidad strong { font-size: 1.5rem; }
+.latido { width: 9px; height: 9px; border-radius: 50%; background: var(--alerta); opacity: .25; animation: latido .5s ease-out; }
+@keyframes latido { from { opacity: 1; transform: scale(1.5); } }
+.datos { display: flex; flex-direction: column; font-size: .875rem; line-height: 1.35; min-width: 0; }
+.datos .rol { font-weight: 600; font-size: 1rem; }
+.acciones select, .acciones button { font-size: .875rem; padding: 4px 6px; width: 132px; }
+
+.lienzo { overflow-x: auto; position: relative; border-left: 1px solid var(--linea); }
+.lienzo svg { display: block; }
+.carril { stroke: #8795a1; stroke-width: 1.5; }
+.carril.caido { stroke-dasharray: 2 6; }
+.pausa line { stroke: var(--linea); stroke-dasharray: 3 3; }
+.pausa text { font-size: 11px; fill: var(--suave); }
+.etiqueta { font-size: 10.5px; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.vacio { position: absolute; inset: 0; margin: auto; height: fit-content; text-align: center; padding: 8px 24px; background: #fff; color: var(--suave); }
+
+.inferior { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 40px; margin-top: 32px; }
+.lateral { display: grid; gap: 30px; align-content: start; }
+.lateral h2 { margin-bottom: 8px; }
+.lateral .barra { margin: 12px 0 0; }
+.registro { max-height: 620px; overflow: auto; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 400; color: var(--suave); border-bottom: 1px solid #8795a1; padding: 5px 10px 5px 0; position: sticky; top: 0; background: #fff; }
+td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--banda); }
+.num { text-align: right; }
+th:last-child, td:last-child { padding-right: 0; }
+.resultado { padding-left: 14px; }
+
+@media (max-width: 1050px) {
+  .inferior { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  main { padding: 18px 14px 32px; }
+  header { flex-direction: column; }
+  h1 { font-size: 1.625rem; }
+  .carriles { grid-template-columns: 116px minmax(0, 1fr); }
+  .ficha { grid-template-columns: 1fr; gap: 0; align-content: center; padding: 0 6px; }
+  .identidad strong { font-size: 1.0625rem; }
+  .datos { font-size: .6875rem; line-height: 1.2; }
+  .datos .rol { font-size: .75rem; }
+  .acciones select, .acciones button { width: 100%; font-size: .75rem; padding: 1px 2px; }
+  .registro td { white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) { .latido { animation: none; } }
