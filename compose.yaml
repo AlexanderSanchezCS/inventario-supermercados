@@ -3,6 +3,8 @@ x-node-env: &node-env
   RABBITMQ_USER: inventario
   RABBITMQ_PASSWORD: inventario_dev
   CLUSTER_NODES: "1,2,3,4"
+  COORDINATOR_ID: "4"
+  CLUSTER_EPOCH: "1"
   JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
 
 x-node: &node

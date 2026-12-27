@@ -8,6 +8,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,6 +24,7 @@ public class MensajeriaService {
     private final RabbitTemplate rabbit;
     private final ObjectMapper json;
     private final RelojLogico reloj;
+    private final ApplicationEventPublisher eventos;
 
     private record Prueba(int destino, String estado) {}
     private final Map<UUID, Prueba> pruebas = new ConcurrentHashMap<>();
@@ -30,7 +32,8 @@ public class MensajeriaService {
     public MensajeriaService(@Value("${cluster.node-id}") int nodoId,
                             @Value("${cluster.nodes}") String nodos,
                             @Value("${cluster.exchange}") String exchange,
-                            RabbitTemplate rabbit, ObjectMapper json, RelojLogico reloj) {
+                            RabbitTemplate rabbit, ObjectMapper json, RelojLogico reloj,
+                            ApplicationEventPublisher eventos) {
         this.nodoId = nodoId;
         this.nodos = Arrays.stream(nodos.split(","))
                 .map(String::trim).map(Integer::parseInt)
@@ -42,6 +45,7 @@ public class MensajeriaService {
         this.rabbit = rabbit;
         this.json = json;
         this.reloj = reloj;
+        this.eventos = eventos;
     }
 
     public int nodoId() { return nodoId; }
@@ -97,7 +101,7 @@ public class MensajeriaService {
                 mensaje.operacionId(), mensaje.lamport(), actualizado);
 
         if (!"DIAGNOSTICO".equals(mensaje.algoritmo())) {
-            log.warn("Algoritmo aún no conectado: {}", mensaje.algoritmo());
+            eventos.publishEvent(mensaje);
             return;
         }
         if ("PING".equals(mensaje.tipo())) {

@@ -20,3 +20,5 @@ cluster:
   nodes: "${CLUSTER_NODES:1,2,3,4}"
   exchange: inventario.nodos
   queue: inventario.nodo.${cluster.node-id}
+  coordinator-id: ${COORDINATOR_ID:4}
+  epoch: ${CLUSTER_EPOCH:1}
