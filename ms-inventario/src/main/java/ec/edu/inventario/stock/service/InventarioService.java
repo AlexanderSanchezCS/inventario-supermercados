@@ -2,6 +2,7 @@ package ec.edu.inventario.stock.service;
 
 import ec.edu.inventario.stock.mensajeria.ComandoVenta;
 import ec.edu.inventario.stock.mensajeria.ResultadoVenta;
+import ec.edu.inventario.stock.outbox.OutboxService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -20,16 +21,18 @@ public class InventarioService {
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private final JdbcTemplate jdbc;
     private final ControlEscrituraService control;
+    private final OutboxService outbox;
     private final Set<Integer> nodos;
 
     public record Stock(String productoId, String sucursalId, int stock, long version) {}
     private record Registro(String producto, String sucursal, int cantidad,
                             String estado, Integer stock, Long version) {}
 
-    public InventarioService(JdbcTemplate jdbc, ControlEscrituraService control,
+    public InventarioService(JdbcTemplate jdbc, ControlEscrituraService control, OutboxService outbox,
                              @Value("${cluster.nodes}") String miembros) {
         this.jdbc = jdbc;
         this.control = control;
+        this.outbox = outbox;
         this.nodos = Arrays.stream(miembros.split(",")).map(String::trim)
                 .map(Integer::parseInt).collect(Collectors.toUnmodifiableSet());
     }
@@ -38,6 +41,7 @@ public class InventarioService {
         if (id == null || !ID.matcher(id).matches()) throw new IllegalArgumentException("ID de producto o sucursal invalido");
     }
 
+    @Transactional
     public Stock crearStock(String producto, String sucursal, int cantidad) {
         validarId(producto);
         validarId(sucursal);
@@ -47,7 +51,9 @@ public class InventarioService {
                  VALUES (?, ?, ?) ON CONFLICT (producto_id, sucursal_id) DO NOTHING
                  """, producto, sucursal, cantidad);
         if (n != 1) throw new IllegalStateException("El stock de prueba ya existe");
-        return consultar(producto, sucursal).orElseThrow();
+        Stock inicial = consultar(producto, sucursal).orElseThrow();
+        outbox.registrar("STOCK_INICIALIZADO", producto, sucursal, inicial.stock(), inicial.version(), null);
+        return inicial;
     }
 
     public Optional<Stock> consultar(String producto, String sucursal) {
@@ -132,6 +138,10 @@ public class InventarioService {
                 WHERE venta_id=?
                 """, estado, stock, version, cmd.ventaId());
 
+        if ("CONFIRMADA".equals(estado)) {
+            outbox.registrar("INVENTORY_UPDATED", cmd.productoId(), cmd.sucursalId(),
+                    stock, version, cmd.ventaId());
+        }
         return resultado(cmd, estado, stock, version, false);
     }
 

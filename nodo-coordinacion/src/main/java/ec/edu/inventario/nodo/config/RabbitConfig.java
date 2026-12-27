@@ -2,6 +2,7 @@ package ec.edu.inventario.nodo.config;
 
 import org.springframework.amqp.core.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -18,7 +19,7 @@ public class RabbitConfig {
     }
 
     @Bean
-    public Binding nodoBinding(Queue nodoQueue, DirectExchange nodosExchange,
+    public Binding nodoBinding(@Qualifier("nodoQueue") Queue nodoQueue, DirectExchange nodosExchange,
                                @Value("${cluster.node-id}") int nodeId) {
         return BindingBuilder.bind(nodoQueue).to(nodosExchange).with("nodo." + nodeId);
     }

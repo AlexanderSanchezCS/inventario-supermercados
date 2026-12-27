@@ -7,6 +7,7 @@ x-node-env: &node-env
   CLUSTER_EPOCH: "${CLUSTER_EPOCH:-1}"
   MUTEX_ALGORITHM: "${MUTEX_ALGORITHM:-CENTRALIZADO}"
   JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+  REPLICA_DB_URL: "jdbc:h2:file:/app/replica/data/inventario;DB_CLOSE_ON_EXIT=FALSE"
 
 x-node: &node
   build: ./nodo-coordinacion
@@ -36,6 +37,8 @@ services:
       NODE_ID: "1"
     ports:
       - "127.0.0.1:8081:8080"
+    volumes:
+      - replica-nodo1:/app/replica
 
   nodo2:
     <<: *node
@@ -44,6 +47,8 @@ services:
       NODE_ID: "2"
     ports:
       - "127.0.0.1:8082:8080"
+    volumes:
+      - replica-nodo2:/app/replica
 
   nodo3:
     <<: *node
@@ -52,6 +57,8 @@ services:
       NODE_ID: "3"
     ports:
       - "127.0.0.1:8083:8080"
+    volumes:
+      - replica-nodo3:/app/replica
 
   nodo4:
     <<: *node
@@ -60,6 +67,8 @@ services:
       NODE_ID: "4"
     ports:
       - "127.0.0.1:8084:8080"
+    volumes:
+      - replica-nodo4:/app/replica
 
   postgres-inventario:
     image: postgres:17
@@ -93,3 +102,7 @@ services:
 
 volumes:
   inventario-data:
+  replica-nodo1:
+  replica-nodo2:
+  replica-nodo3:
+  replica-nodo4:

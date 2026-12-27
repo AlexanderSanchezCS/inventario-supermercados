@@ -4,6 +4,15 @@ server:
 spring:
   application:
     name: nodo-coordinacion
+  datasource:
+    url: ${REPLICA_DB_URL:jdbc:h2:mem:replica}
+    username: sa
+    password: ""
+    hikari:
+      maximum-pool-size: 3
+  sql:
+    init:
+      mode: always
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: 5672
@@ -25,3 +34,4 @@ cluster:
   coordinator-id: ${COORDINATOR_ID:4}
   epoch: ${CLUSTER_EPOCH:1}
   mutex-algorithm: ${MUTEX_ALGORITHM:CENTRALIZADO}
+  replica-queue: inventario.replica.${cluster.node-id}
