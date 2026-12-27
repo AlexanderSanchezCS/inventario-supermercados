@@ -35,3 +35,4 @@ cluster:
   epoch: ${CLUSTER_EPOCH:1}
   mutex-algorithm: ${MUTEX_ALGORITHM:CENTRALIZADO}
   replica-queue: inventario.replica.${cluster.node-id}
+  desfase-ms: ${DESFASE_MS:0}
