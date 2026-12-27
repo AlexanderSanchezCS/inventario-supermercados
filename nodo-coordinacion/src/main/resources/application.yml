@@ -1,0 +1,22 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: nodo-coordinacion
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: 5672
+    username: ${RABBITMQ_USER:inventario}
+    password: ${RABBITMQ_PASSWORD:inventario_dev}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        concurrency: 1
+        max-concurrency: 1
+
+cluster:
+  node-id: ${NODE_ID:1}
+  nodes: "${CLUSTER_NODES:1,2,3,4}"
+  exchange: inventario.nodos
+  queue: inventario.nodo.${cluster.node-id}

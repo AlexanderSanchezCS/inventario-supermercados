@@ -1,0 +1,59 @@
+x-node-env: &node-env
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: inventario
+  RABBITMQ_PASSWORD: inventario_dev
+  CLUSTER_NODES: "1,2,3,4"
+  JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+
+x-node: &node
+  build: ./nodo-coordinacion
+  image: inventario/nodo-coordinacion:dev
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: inventario
+      RABBITMQ_DEFAULT_PASS: inventario_dev
+    ports:
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  nodo1:
+    <<: *node
+    environment:
+      <<: *node-env
+      NODE_ID: "1"
+    ports:
+      - "127.0.0.1:8081:8080"
+
+  nodo2:
+    <<: *node
+    environment:
+      <<: *node-env
+      NODE_ID: "2"
+    ports:
+      - "127.0.0.1:8082:8080"
+
+  nodo3:
+    <<: *node
+    environment:
+      <<: *node-env
+      NODE_ID: "3"
+    ports:
+      - "127.0.0.1:8083:8080"
+
+  nodo4:
+    <<: *node
+    environment:
+      <<: *node-env
+      NODE_ID: "4"
+    ports:
+      - "127.0.0.1:8084:8080"
