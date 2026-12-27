@@ -71,6 +71,43 @@ def consultar_stock(producto, sucursal):
     return api(INVENTARIO, f"api/inventario/stock/{producto}/{sucursal}")
 
 
+def verificar_replicas(producto, sucursal, stock_esperado, venta_confirmada):
+    """Comprobar convergencia y un solo evento de venta para el recurso."""
+    limite = time.monotonic() + 60
+    replicas = {}
+    eventos = []
+    while time.monotonic() < limite:
+        eventos = api(INVENTARIO, f"api/inventario/outbox/{producto}/{sucursal}")
+        verificar(len(eventos) <= 2, f"Outbox inesperado: {eventos}")
+        for nodo in (1, 2, 3, 4):
+            try:
+                replicas[nodo] = api(8080+nodo, f"api/replica/stock/{producto}/{sucursal}")
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+                replicas.pop(nodo, None)
+            except OSError:
+                replicas.pop(nodo, None)
+        if (len(eventos) == 2 and all(e["publicado"] for e in eventos)
+                and len(replicas) == 4
+                and all(r["stock"] == stock_esperado and r["version"] == 1
+                        for r in replicas.values())):
+            inicial, cambio = eventos
+            verificar(inicial["tipo"] == "STOCK_INICIALIZADO" and inicial["version"] == 0,
+                      f"Evento inicial inesperado: {inicial}")
+            verificar(cambio["tipo"] == "INVENTORY_UPDATED" and cambio["version"] == 1
+                      and cambio["stock"] == stock_esperado
+                      and cambio["ventaId"] == venta_confirmada,
+                      f"Evento de venta incorrecto: {cambio}")
+            verificar(all(r["eventoId"] == cambio["eventoId"] for r in replicas.values()),
+                      "Las replicas no corresponden al mismo evento")
+            print(f"REPLICAS: 4/4 convergieron a stock={stock_esperado} version=1"
+                  " | OUTBOX: 1 inicializacion + 1 venta", flush=True)
+            return
+        time.sleep(0.3)
+    raise RuntimeError(f"No hubo convergencia: replicas={replicas}, outbox={eventos}")
+
+
 def ejecutar(producto, sucursal, ventas):
     recurso = f"{producto}:{sucursal}"
     query = urllib.parse.urlencode({"recurso": recurso})
@@ -136,6 +173,7 @@ verificar(not any(r["duplicada"] for r in resultados), "IDs distintos no son dup
 stock = consultar_stock(p, s)
 verificar(stock["stock"] == 0 and stock["version"] == 1, f"Stock final inesperado: {stock}")
 print(f"Stock final={stock['stock']} version={stock['version']} | OK: sin sobreventa")
+verificar_replicas(p, s, 0, next(r["ventaId"] for r in resultados if r["estado"] == "CONFIRMADA"))
 
 print("\nPRUEBA 2: venta con el mismo ID desde dos nodos")
 p, s = stock_nuevo(3)
@@ -146,5 +184,6 @@ verificar(sum(r["duplicada"] for r in resultados) == 1, "Debe detectarse exactam
 stock = consultar_stock(p, s)
 verificar(stock["stock"] == 2 and stock["version"] == 1, f"Se descuento dos veces: {stock}")
 print(f"Stock final={stock['stock']} version={stock['version']} | OK: un solo descuento")
+verificar_replicas(p, s, 2, venta)
 
-print("\nRESULTADO: 2/2 escenarios de inventario real verificados en PostgreSQL.")
+print("\nRESULTADO: 2/2 escenarios verificados en PostgreSQL, Outbox y las cuatro replicas.")
