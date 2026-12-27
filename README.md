@@ -24,4 +24,6 @@ Proyecto integrador de Sistemas Distribuidos (UNL). Microservicios con Spring Bo
 - Alexander Sánchez
 - María Chuico
 - Mateo Rojas
-- Cristhian Valverde
+- Cristhian Valverde 
+
+alexander come pan tieso
