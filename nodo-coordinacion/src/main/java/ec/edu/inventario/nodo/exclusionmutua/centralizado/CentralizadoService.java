@@ -1,6 +1,8 @@
 package ec.edu.inventario.nodo.exclusionmutua.centralizado;
 
+import ec.edu.inventario.nodo.coordinador.CambioCoordinador;
 import ec.edu.inventario.nodo.coordinador.CoordinadorActual;
+import ec.edu.inventario.nodo.coordinador.SinCoordinadorException;
 import ec.edu.inventario.nodo.mensajeria.Mensaje;
 import ec.edu.inventario.nodo.inventario.*;
 import ec.edu.inventario.nodo.mensajeria.MensajeriaService;
@@ -33,7 +35,7 @@ public class CentralizadoService {
         final VentaSolicitada venta;
         final CountDownLatch reanudar;
         ResultadoVenta resultado;
-        final CoordinadorActual.Estado coordinador;
+        volatile CoordinadorActual.Estado coordinador;
         String estado = "PENDIENTE";
         Long inicioMs, finMs;
 
@@ -83,6 +85,7 @@ public class CentralizadoService {
         if (!recursoValido(recurso) || (venta == null && (duracionMs < 50 || duracionMs > 5000))) {
             throw new IllegalArgumentException("Recurso producto:sucursal; duracionMs entre 50 y 5000");
         }
+        if (!coordinador.disponible()) throw new SinCoordinadorException();
         Operacion op = new Operacion(mensajes.nodoId(), recurso, duracionMs, coordinador.actual(), venta, pausar);
         locales.put(op.id, op);
         try {
@@ -92,7 +95,32 @@ public class CentralizadoService {
             synchronized (op) { op.estado = "ERROR"; }
             throw e;
         }
+        // El coordinador pudo cambiar entre la lectura inicial y el envío.
+        if (coordinador.disponible()) reasignar(op, coordinador.actual());
         return op.vista();
+    }
+
+    /**
+     * Las solicitudes que aún no tenían permiso se piden al coordinador nuevo,
+     * con su época. Un permiso ya concedido no se traslada: ms-inventario lo rechaza.
+     */
+    @EventListener
+    public void alCambiarCoordinador(CambioCoordinador cambio) {
+        locales.values().forEach(op -> reasignar(op, cambio.actual()));
+    }
+
+    private void reasignar(Operacion op, CoordinadorActual.Estado nuevo) {
+        synchronized (op) {
+            if (!"PENDIENTE".equals(op.estado) || op.coordinador.equals(nuevo)) return;
+            op.coordinador = nuevo;
+        }
+        log.info("SOLICITUD_REASIGNADA op={} a N{} epoca={}", op.id, nuevo.nodoId(), nuevo.epoca());
+        try {
+            mensajes.enviar(ALGORITMO, "REQUEST", nuevo.nodoId(), op.id, nuevo.epoca(), op.recurso, Map.of());
+        } catch (RuntimeException e) {
+            synchronized (op) { op.estado = "ERROR"; }
+            log.error("No se pudo reenviar la solicitud {}", op.id, e);
+        }
     }
 
     /** Pausa explícita solo para la prueba de un permiso activo durante el cambio de época. */

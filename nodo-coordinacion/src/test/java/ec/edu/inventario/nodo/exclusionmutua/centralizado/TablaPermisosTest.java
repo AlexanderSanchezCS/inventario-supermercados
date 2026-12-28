@@ -47,4 +47,19 @@ class TablaPermisosTest {
         assertEquals(a, tabla.solicitar(a).orElseThrow());
         assertEquals(b, tabla.solicitar(b).orElseThrow());
     }
+
+    @Test
+    void unaEpocaNuevaDescartaTitularesYColasAnteriores() {
+        var tabla = new TablaPermisos();
+        var a = solicitud(1, "SKU-001:S1");
+        var b = solicitud(2, "SKU-001:S1");
+        tabla.solicitar(a);
+        assertTrue(tabla.solicitar(b).isEmpty());
+        // La misma operación pendiente vuelve a pedir permiso con la época 2.
+        var b2 = new TablaPermisos.Solicitud(b.operacionId(), 2, b.recurso(), 2);
+        assertEquals(b2, tabla.solicitar(b2).orElseThrow());
+        assertTrue(tabla.liberar(a).isEmpty());
+        assertTrue(tabla.solicitar(solicitud(3, "SKU-001:S1")).isEmpty());
+        assertTrue(tabla.liberar(b2).isEmpty());
+    }
 }
