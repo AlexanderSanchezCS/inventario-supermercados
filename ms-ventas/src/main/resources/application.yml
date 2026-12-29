@@ -1,0 +1,15 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: ms-ventas
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/ventas}
+    username: ${DATABASE_USER:ventas}
+    password: ${DATABASE_PASSWORD:ventas_dev}
+    hikari:
+      maximum-pool-size: 5
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
