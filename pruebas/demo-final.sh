@@ -121,5 +121,5 @@ printf 'Exponer: N4 propone -3; se comparan todos leales, N2 traidor y N4 traido
 limite_etapa 15 python3 pruebas/probar-om1.py
 
 seccion "4:45-5:00 | Cierre"
-printf 'Concluir: consenso recomienda un ajuste, pero no escribe directamente en PostgreSQL ni en las réplicas.\n'
+printf 'Concluir: el ajuste acordado por OM(1) se aplica mediante exclusión mutua, fencing y Outbox; nunca se escribe directo en PostgreSQL ni en las réplicas.\n'
 printf 'Revisar el estado final con: docker compose ps\n'
