@@ -1,16 +1,22 @@
 package ec.edu.inventario.nodo.consenso.om1;
 
 import ec.edu.inventario.nodo.coordinador.CoordinadorActual;
+import ec.edu.inventario.nodo.exclusionmutua.centralizado.CentralizadoService;
+import ec.edu.inventario.nodo.inventario.ResultadoVenta;
+import ec.edu.inventario.nodo.inventario.SolicitudVenta;
 import ec.edu.inventario.nodo.mensajeria.Mensaje;
 import ec.edu.inventario.nodo.mensajeria.MensajeriaService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -30,16 +36,22 @@ public class OM1Service {
 
     private final MensajeriaService mensajes;
     private final CoordinadorActual coordinador;
+    private final ObjectProvider<CentralizadoService> centralizadoProvider;
     private final Map<UUID, EstadoOM1> rondas = new ConcurrentHashMap<>();
     private volatile Comportamiento comportamiento = Comportamiento.LEAL;
 
-    public OM1Service(MensajeriaService mensajes, CoordinadorActual coordinador) {
+    public OM1Service(MensajeriaService mensajes, CoordinadorActual coordinador,
+                      ObjectProvider<CentralizadoService> centralizadoProvider) {
         this.mensajes = mensajes;
         this.coordinador = coordinador;
+        this.centralizadoProvider = centralizadoProvider;
     }
 
     /** Lo llama el coordinador para proponer un ajuste (por ejemplo, -3 unidades por merma). */
     public EstadoOM1.Vista proponer(String recurso, int ajuste) {
+        if (ajuste > -1 || ajuste < -1000) {
+            throw new IllegalArgumentException("El ajuste debe ser una merma negativa entre -1 y -1000");
+        }
         if (recurso == null || !RECURSO.matcher(recurso).matches()) {
             throw new IllegalArgumentException("Recurso invalido, use productoId:sucursalId");
         }
@@ -73,11 +85,29 @@ public class OM1Service {
         int comandante = numero(m.datos().get("comandante"));
         int valor = numero(m.datos().get("valor"));
         int yo = mensajes.nodoId();
-        if (comandante == yo || !mensajes.nodos().contains(comandante)) {
+        if (!mensajes.nodos().contains(comandante)) {
+            return;
+        }
+
+        if ("DECISION".equals(m.tipo())) {
+            if (yo != comandante || !tenientes(comandante).contains(m.origen())) {
+                return;
+            }
+            EstadoOM1 rondaComandante = rondas.get(m.operacionId());
+            if (rondaComandante == null || !rondaComandante.vista().recurso().equals(m.recurso())) {
+                return;
+            }
+            OptionalInt acuerdo = rondaComandante.registrarDecisionTeniente(m.origen(), valor);
+            acuerdo.ifPresent(decision -> aplicarAcuerdo(rondaComandante, decision));
+            return;
+        }
+
+        if (comandante == yo) {
             return;
         }
         EstadoOM1 ronda = rondas.computeIfAbsent(m.operacionId(),
                 id -> new EstadoOM1(id, m.recurso(), comandante, tenientes(comandante).size()));
+        Integer decisionAnterior = ronda.vista().decision();
 
         if ("ORDEN".equals(m.tipo()) && m.origen() == comandante) {
             if (ronda.registrar(m.origen(), valor)) {
@@ -94,8 +124,89 @@ public class OM1Service {
 
         EstadoOM1.Vista vista = ronda.vista();
         if (vista.decision() != null) {
+            if (decisionAnterior == null && ronda.marcarDecisionEnviada()) {
+                try {
+                    mensajes.enviar(ALGORITMO, "DECISION", comandante, m.operacionId(), m.epoca(), m.recurso(),
+                            Map.of("comandante", comandante, "valor", vista.decision()));
+                } catch (RuntimeException e) {
+                    log.error("No se pudo enviar DECISION de N{} para la ronda {}", yo, m.operacionId(), e);
+                }
+            }
             log.info("OM1 N{} decide {} sobre {} op={} valores={}", yo, vista.decision(),
                     vista.recurso(), vista.operacionId(), vista.valoresRecibidos());
+        }
+    }
+
+    private void aplicarAcuerdo(EstadoOM1 ronda, int valor) {
+        if (valor == EstadoOM1.SIN_AJUSTE) {
+            ronda.actualizarAplicacion(EstadoOM1.EstadoAplicacion.NO_APLICA, null, null);
+            log.info("OM1 op={} no aplica: los tenientes acordaron SIN_AJUSTE", ronda.vista().operacionId());
+            return;
+        }
+        if (valor > -1 || valor < -1000) {
+            ronda.actualizarAplicacion(EstadoOM1.EstadoAplicacion.ERROR, null, null);
+            log.error("OM1 op={} rechazó una decisión fuera del rango de mermas: {}",
+                    ronda.vista().operacionId(), valor);
+            return;
+        }
+
+        CentralizadoService servicio = centralizadoProvider.getIfAvailable();
+        if (servicio == null) {
+            ronda.actualizarAplicacion(EstadoOM1.EstadoAplicacion.NO_APLICA, null, null);
+            log.warn("OM1 op={} no aplica: CentralizadoService no está disponible", ronda.vista().operacionId());
+            return;
+        }
+
+        EstadoOM1.Vista vista = ronda.vista();
+        try {
+            CentralizadoService.EstadoOperacion operacion = servicio.solicitarVenta(
+                    new SolicitudVenta(vista.recurso(), vista.operacionId(), -valor, false));
+            ronda.actualizarAplicacion(EstadoOM1.EstadoAplicacion.PENDIENTE, operacion.operacionId(), null);
+            log.info("OM1 op={} aplica merma {} por exclusión mutua op={}",
+                    vista.operacionId(), valor, operacion.operacionId());
+        } catch (RuntimeException e) {
+            ronda.actualizarAplicacion(EstadoOM1.EstadoAplicacion.ERROR, null, null);
+            log.error("OM1 op={} no pudo solicitar la merma al inventario", vista.operacionId(), e);
+        }
+    }
+
+    @Scheduled(fixedDelay = 250)
+    public void actualizarAplicacionesPendientes() {
+        CentralizadoService servicio = centralizadoProvider.getIfAvailable();
+        if (servicio == null) {
+            return;
+        }
+        for (EstadoOM1 ronda : rondas.values()) {
+            EstadoOM1.Aplicacion aplicacion = ronda.vista().aplicacion();
+            if (aplicacion.estado() != EstadoOM1.EstadoAplicacion.PENDIENTE
+                    || aplicacion.operacionMutex() == null) {
+                continue;
+            }
+            servicio.estado(aplicacion.operacionMutex()).ifPresent(operacion -> actualizarAplicacion(ronda, operacion));
+        }
+    }
+
+    private void actualizarAplicacion(EstadoOM1 ronda, CentralizadoService.EstadoOperacion operacion) {
+        if ("ERROR".equals(operacion.estado())) {
+            ronda.actualizarAplicacion(EstadoOM1.EstadoAplicacion.ERROR, operacion.operacionId(), null);
+            return;
+        }
+        if (!"LIBERADO".equals(operacion.estado())) {
+            return;
+        }
+
+        ResultadoVenta resultado = operacion.resultado();
+        if (resultado == null) {
+            ronda.actualizarAplicacion(EstadoOM1.EstadoAplicacion.ERROR, operacion.operacionId(), null);
+        } else if ("CONFIRMADA".equals(resultado.estado())) {
+            ronda.actualizarAplicacion(EstadoOM1.EstadoAplicacion.CONFIRMADA,
+                    operacion.operacionId(), resultado.stockResultante());
+        } else if ("SIN_STOCK".equals(resultado.estado())) {
+            ronda.actualizarAplicacion(EstadoOM1.EstadoAplicacion.SIN_STOCK,
+                    operacion.operacionId(), resultado.stockResultante());
+        } else {
+            ronda.actualizarAplicacion(EstadoOM1.EstadoAplicacion.ERROR,
+                    operacion.operacionId(), resultado.stockResultante());
         }
     }
 
