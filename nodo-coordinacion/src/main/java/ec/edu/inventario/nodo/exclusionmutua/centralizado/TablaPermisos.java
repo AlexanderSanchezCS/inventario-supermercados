@@ -22,8 +22,17 @@ public final class TablaPermisos {
     private final Map<UUID, Solicitud> conocidas = new HashMap<>();
     private final List<Evento> eventos = new ArrayList<>();
     private long secuencia;
+    private long epoca;
 
     public synchronized Optional<Solicitud> solicitar(Solicitud solicitud) {
+        if (solicitud.epoca() < epoca) return Optional.empty();
+        if (solicitud.epoca() > epoca) {
+            // Los titulares y las colas de una época anterior no se reutilizan.
+            // Se conserva la auditoría.
+            recursos.clear();
+            conocidas.clear();
+            epoca = solicitud.epoca();
+        }
         if (conocidas.putIfAbsent(solicitud.operacionId(), solicitud) != null) {
             return Optional.empty();
         }

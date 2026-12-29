@@ -6,6 +6,9 @@ x-node-env: &node-env
   COORDINATOR_ID: "${COORDINATOR_ID:-4}"
   CLUSTER_EPOCH: "${CLUSTER_EPOCH:-1}"
   MUTEX_ALGORITHM: "${MUTEX_ALGORITHM:-CENTRALIZADO}"
+  ELECTION_ALGORITHM: "${ELECTION_ALGORITHM:-BULLY}"
+  HEARTBEAT_MS: "${HEARTBEAT_MS:-1000}"
+  HEARTBEAT_TIMEOUT_MS: "${HEARTBEAT_TIMEOUT_MS:-3000}"
   JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
   REPLICA_DB_URL: "jdbc:h2:file:/app/replica/data/inventario;DB_CLOSE_ON_EXIT=FALSE"
 
@@ -24,6 +27,9 @@ services:
       RABBITMQ_DEFAULT_PASS: inventario_dev
     ports:
       - "127.0.0.1:15672:15672"
+      - "127.0.0.1:15674:15674"
+    volumes:
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
@@ -131,6 +137,14 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:8086:8080"
+  panel:
+    build: ./frontend
+    image: inventario/panel:dev
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:8080"
 
 volumes:
   inventario-data:
