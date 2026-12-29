@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 160" fill="none" stroke="#1A1A1A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#fff" d="M53 32h74v96H53z"/>
+  <path fill="#FFE600" d="M53 32h74v19H53z"/>
+  <path d="M63 63c10-4 12 4 22 0s12 4 22 0 12 4 20 0M63 72c10-4 12 4 22 0s12 4 22 0 12 4 20 0M63 81c10-4 12 4 22 0s12 4 22 0 12 4 20 0"/>
+  <path fill="#fff" d="M63 94h54v23H63z"/>
+  <text x="90" y="108" fill="#1A1A1A" stroke="none" font-family="Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">FIDEOS</text>
+</svg>

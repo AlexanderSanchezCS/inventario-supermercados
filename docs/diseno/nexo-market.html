@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Prototipo de sistema distribuido de inventario de supermercados NEXO">
+<title>NEXO Market — Inventario distribuido</title>
+<style>
+:root{--yellow:#FFE600;--bg:#F5F5F5;--white:#FFFFFF;--ink:#1A1A1A;--text:#333333;--muted:#7A7A7A;--line:#E6E6E6;--tile:#F2F2F2;--good:#00A650;--bad:#D93A3A;--warn:#B26B00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input{font:inherit}button{cursor:pointer}
+a{color:inherit}
+
+/* Franja amarilla: logo, buscador y navegación */
+header{background:var(--yellow)}
+.bar{max-width:1200px;margin:auto;padding:12px 24px 0;display:grid;grid-template-columns:200px 1fr 200px;align-items:center;gap:24px}
+.logo{font-size:22px;font-weight:800;letter-spacing:-.8px;color:var(--ink);text-decoration:none;line-height:1}
+.logo span{font-weight:400}
+.search{display:flex;background:var(--white);box-shadow:0 1px 2px rgba(0,0,0,.2);border-radius:2px}
+.search input{flex:1;border:0;padding:10px 14px;outline:none;color:var(--text);background:transparent}
+.search button{border:0;border-left:1px solid var(--line);background:transparent;padding:0 14px;color:var(--muted);display:grid;place-items:center}
+.status{justify-self:end;font-size:12px;color:var(--ink);display:flex;align-items:center;gap:7px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--good);display:inline-block}
+nav{max-width:1200px;margin:auto;padding:10px 24px 8px 248px;display:flex;gap:26px}
+nav button{border:0;background:none;padding:2px 0;color:#4D4500;font-size:14px;border-bottom:2px solid transparent}
+nav button:hover{color:var(--ink)}
+nav button.active{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+
+main{max-width:1200px;margin:auto;padding:28px 24px 48px}
+.page{display:none}.page.active{display:block}
+h1{font-size:26px;font-weight:600;letter-spacing:-.5px;color:var(--ink);margin:0}
+h2{font-size:20px;font-weight:600;letter-spacing:-.3px;color:var(--ink);margin:0}
+.lead{color:var(--muted);margin:6px 0 0}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin:0 0 18px}
+.link{border:0;background:none;padding:0;color:var(--ink);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.box{background:var(--white);border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+section+section,.block+.block{margin-top:36px}
+.block{margin-top:36px}
+
+/* Botones: negro sólido o contorno */
+.btn{border:1px solid var(--ink);background:var(--ink);color:var(--white);padding:10px 18px;border-radius:6px;font-weight:600;font-size:13px}
+.btn:hover{background:#000}
+.btn.line{background:var(--white);color:var(--ink);border-color:#CFCFCF}
+.btn.line:hover{border-color:var(--ink)}
+.btn.stop{background:var(--white);color:var(--bad);border-color:#E8B4B4}
+.btn.stop:hover{border-color:var(--bad)}
+
+/* Landing */
+.intro{padding:48px 48px 44px}
+.intro small{font-size:12px;color:var(--muted);letter-spacing:.3px}
+.intro h1{font-size:40px;letter-spacing:-1.4px;line-height:1.1;max-width:720px;margin:10px 0 12px}
+.intro p{max-width:620px;color:var(--muted);font-size:15px;margin:0}
+.actions{display:flex;gap:10px;margin-top:26px;flex-wrap:wrap}
+.figures{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+.figures div{padding:20px 48px}
+.figures div+div{border-left:1px solid var(--line)}
+.figures b{display:block;font-size:26px;font-weight:600;color:var(--ink);letter-spacing:-.5px}
+.figures span{font-size:12px;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.tile{background:var(--white);border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.08);padding:18px 18px 20px}
+.tile svg{display:block;margin-bottom:14px;color:var(--ink)}
+.tile b{display:block;color:var(--ink);font-weight:600;margin-bottom:4px}
+.tile p{margin:0;font-size:12.5px;color:var(--muted)}
+.flow{padding:22px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--ink)}
+.flow span{padding:8px 12px;border:1px solid var(--line);border-radius:4px}
+.flow i{font-style:normal;color:var(--muted)}
+
+/* Catálogo */
+.filters{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:18px;flex-wrap:wrap}
+.filters button{border:0;background:none;padding:8px 0;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.filters button.active{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.products{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.product{display:flex;flex-direction:column;transition:box-shadow .15s}
+.product:hover{box-shadow:0 6px 16px rgba(0,0,0,.08)}
+.art{height:170px;background:var(--white);display:grid;place-items:center;border-bottom:1px solid var(--line);position:relative;border-radius:6px 6px 0 0}
+.art svg{color:#A8A8A8}
+.flag{position:absolute;top:12px;left:12px;font-size:11px;font-weight:600;color:var(--bad)}
+.info{padding:14px 16px 16px;display:flex;flex-direction:column;flex:1}
+.info .name{color:var(--text);font-size:14px}
+.info .pack{color:var(--muted);font-size:12px}
+.price{font-size:24px;font-weight:400;color:var(--ink);margin:8px 0 2px;letter-spacing:-.4px}
+.price sup{font-size:12px;margin-left:1px}
+.avail{font-size:13px;color:var(--good);font-weight:600}
+.avail.no{color:var(--bad)}
+.stock{margin:10px 0 0;padding:10px 0 0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:3px 10px;font-size:12px;color:var(--muted)}
+.stock b{font-weight:500;color:var(--text);text-align:right}
+.stock b.out{color:var(--bad)}
+.info .btn{margin-top:14px}
+.sim{padding:22px 24px}
+.steps{margin-top:16px;border-left:2px solid var(--line);padding-left:16px;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.steps div{color:var(--text)}
+.steps em{font-style:normal;color:var(--muted);display:inline-block;min-width:80px}
+.steps .end{color:var(--good);font-weight:600}
+
+/* Tablas */
+.tablewrap{overflow:auto}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th,td{padding:13px 18px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
+th{font-size:12px;font-weight:600;color:var(--muted)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.low{color:var(--warn);font-weight:600}td.out{color:var(--bad);font-weight:600}
+tr:last-child td{border-bottom:0}
+.state{display:inline-flex;align-items:center;gap:7px}
+.state i{width:7px;height:7px;border-radius:50%;background:var(--good)}
+.state.low i{background:var(--warn)}.state.out i{background:var(--bad)}
+.plus{color:var(--good)}.minus{color:var(--bad)}
+.summary{display:grid;grid-template-columns:repeat(4,1fr)}
+.summary div{padding:18px 24px}
+.summary div+div{border-left:1px solid var(--line)}
+.summary b{display:block;font-size:24px;font-weight:600;color:var(--ink)}
+.summary span{font-size:12px;color:var(--muted)}
+
+/* Sistema distribuido */
+.nodes{display:grid;grid-template-columns:repeat(4,1fr)}
+.node{padding:20px 22px;border-top:4px solid transparent;position:relative}
+.node+.node{border-left:1px solid var(--line)}
+.node.leader{border-top-color:var(--yellow)}
+.node.down{opacity:.45}
+.node h3{margin:0;font-size:22px;font-weight:600;color:var(--ink)}
+.role{font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-top:2px;min-height:16px}
+.node.leader .role{color:var(--ink)}
+.node.down .role{color:var(--bad)}
+.node.traitor .role{color:var(--warn)}
+.node dl{margin:16px 0 0;display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:12.5px}
+.node dt{color:var(--muted)}.node dd{margin:0;color:var(--ink);font-variant-numeric:tabular-nums}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.pad{padding:22px 24px}
+.pad h2{font-size:16px;margin-bottom:6px}
+.pad p{margin:0 0 16px;color:var(--muted);font-size:12.5px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.seq{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink);margin-bottom:14px;flex-wrap:wrap}
+.seq span{padding:6px 10px;border:1px solid var(--line);border-radius:4px}
+.seq i{font-style:normal;color:var(--muted)}
+.result{font-size:13px;color:var(--ink);border-left:3px solid var(--yellow);padding:6px 0 6px 12px}
+.log{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;max-height:280px;overflow:auto}
+.log div{display:grid;grid-template-columns:70px 120px 1fr;gap:12px;padding:8px 24px;border-bottom:1px solid var(--line)}
+.log div:last-child{border-bottom:0}
+.log time{color:var(--muted)}
+.log b{color:var(--ink);font-weight:600}
+.log b.err{color:var(--bad)}.log b.ok{color:var(--good)}
+.loghead{display:flex;justify-content:space-between;align-items:center;padding:18px 24px;border-bottom:1px solid var(--line)}
+footer{max-width:1200px;margin:auto;padding:0 24px 32px;font-size:11px;color:var(--muted)}
+
+@media(max-width:1000px){.bar{grid-template-columns:auto 1fr}.status{display:none}nav{padding-left:24px;overflow:auto}.tiles{grid-template-columns:repeat(3,1fr)}.products{grid-template-columns:repeat(2,1fr)}.nodes,.figures,.summary{grid-template-columns:repeat(2,1fr)}.node:nth-child(3),.figures div:nth-child(3),.summary div:nth-child(3){border-left:0}.cols{grid-template-columns:1fr}}
+@media(max-width:600px){.bar{grid-template-columns:1fr;gap:10px}.intro{padding:28px 22px}.intro h1{font-size:30px}.figures div{padding:16px 22px}.tiles{grid-template-columns:1fr 1fr}.products{grid-template-columns:1fr 1fr}.log div{grid-template-columns:60px 1fr;padding:8px 16px}.log div span{grid-column:1/-1}}
+@media(max-width:420px){.products,.nodes,.tiles{grid-template-columns:1fr}.node+.node{border-left:0;border-top:1px solid var(--line)}.node.leader{border-top:4px solid var(--yellow)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a href="#" class="logo" onclick="event.preventDefault();showPage('inicio')">NEXO <span>Market</span></a>
+    <form class="search" role="search" onsubmit="event.preventDefault();showPage('catalogo')">
+      <input id="globalSearch" placeholder="Buscar productos" aria-label="Buscar productos">
+      <button type="submit" aria-label="Buscar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+    </form>
+    <div class="status"><i class="dot" id="statusDot"></i><span id="statusText">4 de 4 nodos activos</span></div>
+  </div>
+  <nav aria-label="Secciones">
+    <button class="active" data-page="inicio" onclick="showPage('inicio')">Resumen</button>
+    <button data-page="catalogo" onclick="showPage('catalogo')">Catálogo y venta</button>
+    <button data-page="inventario" onclick="showPage('inventario')">Inventario</button>
+    <button data-page="sistema" onclick="showPage('sistema')">Sistema distribuido</button>
+  </nav>
+</header>
+
+<main>
+<!-- LANDING -->
+<div class="page active" id="inicio">
+  <div class="box">
+    <div class="intro">
+      <small>Proyecto integrador · Sistemas Distribuidos · UNL</small>
+      <h1>Un inventario, cuatro sucursales, cuatro nodos que se ponen de acuerdo.</h1>
+      <p>NEXO mantiene consistentes el catálogo, las existencias y las ventas de una cadena de supermercados, aunque las operaciones ocurran al mismo tiempo o falle un nodo.</p>
+      <div class="actions"><button class="btn" onclick="showPage('catalogo')">Entrar al catálogo</button><button class="btn line" onclick="showPage('sistema')">Ver el sistema distribuido</button></div>
+    </div>
+    <div class="figures">
+      <div><b>4</b><span>Sucursales</span></div>
+      <div><b id="homeNodes">4 / 4</b><span>Nodos activos</span></div>
+      <div><b>8</b><span>Productos de muestra</span></div>
+      <div><b>5</b><span>Algoritmos distribuidos</span></div>
+    </div>
+  </div>
+
+  <div class="block">
+    <div class="head"><h2>Algoritmos del sistema</h2><button class="link" onclick="showPage('sistema')">Verlos en funcionamiento</button></div>
+    <div class="tiles">
+      <div class="tile"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b>Lamport</b><p>Relojes lógicos para ordenar los eventos de todos los nodos.</p></div>
+      <div class="tile"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg><b>Berkeley</b><p>El coordinador promedia los relojes físicos y los ajusta.</p></div>
+      <div class="tile"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><b>Servidor centralizado</b><p>Una sola caja a la vez vende el mismo producto.</p></div>
+      <div class="tile"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 18h18L19 8l-4.5 4L12 5l-2.5 7L5 8z"/></svg><b>Bully</b><p>Si cae el coordinador, el nodo de mayor ID toma su lugar.</p></div>
+      <div class="tile"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><b>OM(1)</b><p>Acuerdo sobre un ajuste aunque un nodo mienta.</p></div>
+    </div>
+  </div>
+
+  <div class="block">
+    <div class="head"><h2>Arquitectura</h2></div>
+    <div class="box flow"><span>Panel React</span><i>—</i><span>APIs REST</span><i>—</i><span>Nodos N1–N4</span><i>—</i><span>RabbitMQ</span><i>—</i><span>Inventario y catálogo</span><i>—</i><span>PostgreSQL</span></div>
+  </div>
+</div>
+
+<!-- VISTA 1: CATÁLOGO Y VENTA -->
+<div class="page" id="catalogo">
+  <div class="head"><div><h1>Catálogo y venta</h1><p class="lead">Existencias por sucursal y ventas de prueba.</p></div><button class="link" onclick="showPage('inventario')">Ver inventario completo</button></div>
+  <div class="filters" id="filters" role="tablist" aria-label="Sucursal"></div>
+  <div class="products" id="productGrid"></div>
+  <div class="block box sim">
+    <div class="head" style="margin:0"><div><h2>Venta concurrente</h2><p class="lead">Dos cajas intentan vender la última unidad de Arroz Flor en Loja Centro.</p></div><button class="btn" onclick="concurrentSale()">Simular</button></div>
+    <div class="steps" id="saleSteps"><div><em>Listo</em>El coordinador concederá el acceso a una sola caja.</div></div>
+  </div>
+</div>
+
+<!-- VISTA 2: INVENTARIO -->
+<div class="page" id="inventario">
+  <div class="head"><div><h1>Inventario por sucursal</h1><p class="lead">Cantidades actuales y últimos movimientos.</p></div></div>
+  <div class="box summary">
+    <div><b id="totalUnits">0</b><span>Unidades en total</span></div>
+    <div><b id="alertCount">0</b><span>Productos con stock bajo (7 u. o menos)</span></div>
+    <div><b id="outCount">0</b><span>Productos agotados en alguna sucursal</span></div>
+    <div><b id="moveCount">0</b><span>Movimientos registrados</span></div>
+  </div>
+  <div class="block box tablewrap"><table><thead><tr><th>Producto</th><th class="n">Loja Centro</th><th class="n">Loja Norte</th><th class="n">Zamora</th><th class="n">Catamayo</th><th>Estado</th></tr></thead><tbody id="inventoryRows"></tbody></table></div>
+  <div class="block"><div class="head"><h2>Movimientos</h2></div>
+    <div class="box tablewrap"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Producto</th><th>Sucursal</th><th class="n">Cantidad</th><th>Origen</th></tr></thead><tbody id="movementRows"></tbody></table></div></div>
+</div>
+
+<!-- VISTA 3: SISTEMA DISTRIBUIDO -->
+<div class="page" id="sistema">
+  <div class="head"><div><h1>Sistema distribuido</h1><p class="lead">Coordinador, relojes y mensajes entre nodos.</p></div><div class="status" style="color:var(--text)"><i class="dot" id="netDot"></i><span id="netText">Red estable · época 7</span></div></div>
+  <div class="box nodes" id="nodeGrid"></div>
+  <div class="cols">
+    <div class="box pad">
+      <h2>Acciones de la demostración</h2><p>Simulación visual; no modifica los contenedores.</p>
+      <div class="btns">
+        <button class="btn stop" onclick="stopCoordinator()">Detener coordinador</button>
+        <button class="btn line" onclick="makeTraitor()" id="traitorBtn">Volver traidor a N2</button>
+        <button class="btn line" onclick="syncClocks()">Sincronizar relojes</button>
+        <button class="btn" onclick="proposeOM()">Proponer ajuste OM(1)</button>
+        <button class="btn line" onclick="resetDemo()">Reiniciar</button>
+      </div>
+    </div>
+    <div class="box pad">
+      <h2>Protocolos</h2><p>Secuencia de mensajes de cada algoritmo.</p>
+      <div class="seq"><span>REQUEST</span><i>→</i><span>GRANT</span><i>→</i><span>RELEASE</span></div>
+      <div class="seq"><span>ORDEN</span><i>→</i><span>REENVIO</span><i>→</i><span>Mayoría</span></div>
+      <div class="result" id="consensusStatus">Sin rondas de consenso.</div>
+    </div>
+  </div>
+  <div class="block box">
+    <div class="loghead"><h2 style="font-size:16px">Mensajes</h2><button class="link" onclick="clearLog()">Limpiar</button></div>
+    <div class="log" id="eventLog" aria-live="polite"></div>
+  </div>
+</div>
+</main>
+<footer>NEXO · Prototipo académico · Universidad Nacional de Loja · Datos de demostración.</footer>
+
+<script>
+const ICONS={
+ bag:'<path d="M20 14h24l4 8v30a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3V22z"/><path d="M16 22h32"/><rect x="24" y="31" width="16" height="12" rx="1"/>',
+ carton:'<path d="M22 24l5-12h10l5 12v31H22z"/><path d="M22 24h20M27 12l-2 12"/><rect x="26" y="34" width="12" height="10" rx="1"/>',
+ bottle:'<path d="M28 7h8v8l5 7v30a3 3 0 0 1-3 3H26a3 3 0 0 1-3-3V22l5-7z"/><path d="M28 15h8"/><rect x="26" y="32" width="12" height="12" rx="1"/>',
+ can:'<ellipse cx="32" cy="24" rx="15" ry="5"/><path d="M17 24v16c0 2.8 6.7 5 15 5s15-2.2 15-5V24"/><path d="M17 31c0 2.8 6.7 5 15 5s15-2.2 15-5"/>',
+ sack:'<path d="M18 18l4-5 4 5 4-5 4 5 4-5 4 5 4-5v37a3 3 0 0 1-3 3H21a3 3 0 0 1-3-3z"/><rect x="24" y="31" width="16" height="12" rx="1"/>',
+ pasta:'<rect x="14" y="18" width="36" height="30" rx="3"/><path d="M20 28c3-3 5 3 8 0s5 3 8 0 5 3 8 0M20 36c3-3 5 3 8 0s5 3 8 0 5 3 8 0"/>',
+ coffee:'<path d="M20 12h24v40a3 3 0 0 1-3 3H23a3 3 0 0 1-3-3z"/><path d="M20 20h24"/><circle cx="32" cy="34" r="5"/>',
+ cheese:'<path d="M10 40l26-18 18 10v14H10z"/><path d="M10 40h44"/><circle cx="24" cy="44" r="1.5"/><circle cx="40" cy="36" r="2"/>'
+};
+const products=[
+{id:1,name:"Arroz Flor",pack:"Saco 2 kg",price:2.45,icon:"bag",stock:[18,7,14,9]},
+{id:2,name:"Leche entera",pack:"Funda 1 L",price:1.10,icon:"carton",stock:[22,16,8,13]},
+{id:3,name:"Aceite vegetal",pack:"Botella 1 L",price:2.85,icon:"bottle",stock:[6,12,11,5]},
+{id:4,name:"Atún en agua",pack:"Lata 170 g",price:1.65,icon:"can",stock:[31,19,15,12]},
+{id:5,name:"Azúcar blanca",pack:"Funda 2 kg",price:1.90,icon:"sack",stock:[14,10,8,17]},
+{id:6,name:"Fideos",pack:"Paquete 400 g",price:.95,icon:"pasta",stock:[27,21,18,16]},
+{id:7,name:"Café lojano",pack:"Funda 250 g",price:3.75,icon:"coffee",stock:[9,6,12,7]},
+{id:8,name:"Quesillo",pack:"Unidad",price:2.20,icon:"cheese",stock:[11,8,5,10]}
+];
+const branches=["Loja Centro","Loja Norte","Zamora","Catamayo"];
+const LOW=7;
+let filter="all";
+let nodes,leader,epoch,eventCount=0;
+let movements=[["19:18","Venta","Leche entera","Loja Centro","−2","Caja 02"],["19:12","Reposición","Arroz Flor","Loja Norte","+12","Bodega"],["18:56","Venta","Aceite vegetal","Catamayo","−1","Caja 01"],["18:40","Ajuste","Café lojano","Zamora","+4","Inventario"]];
+
+const now=()=>new Date().toLocaleTimeString("es-EC",{hour12:false});
+function showPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===id));if(id==="inventario")renderInventory();if(id==="sistema")renderNodes();window.scrollTo({top:0})}
+document.getElementById("globalSearch").addEventListener("input",()=>{showPage("catalogo");renderProducts()});
+const price=n=>{const[e,c]=n.toFixed(2).split(".");return `$ ${e}<sup>${c}</sup>`};
+
+function renderFilters(){document.getElementById("filters").innerHTML=[["all","Todas"],...branches.map(b=>[b,b])].map(([v,l])=>`<button role="tab" aria-selected="${filter===v}" class="${filter===v?"active":""}" onclick="filter='${v}';renderFilters();renderProducts()">${l}</button>`).join("")}
+function renderProducts(){
+  const q=document.getElementById("globalSearch").value.toLowerCase();
+  document.getElementById("productGrid").innerHTML=products.filter(p=>(p.name+" "+p.pack).toLowerCase().includes(q)).map(p=>{
+    const idx=branches.map((b,i)=>i).filter(i=>filter==="all"||branches[i]===filter);
+    const n=p.stock.filter(s=>s>0).length;
+    const last=idx.some(i=>p.stock[i]===1);
+    const avail=n===0?'<div class="avail no">Agotado</div>':`<div class="avail">Disponible en ${n} de 4 sucursales</div>`;
+    return `<article class="box product"><div class="art">${last?'<span class="flag">Última unidad</span>':""}<svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[p.icon]}</svg></div>
+    <div class="info"><span class="name">${p.name}</span><span class="pack">${p.pack}</span><div class="price">${price(p.price)}</div>${avail}
+    <div class="stock">${idx.map(i=>`<span>${branches[i]}</span><b class="${p.stock[i]===0?"out":""}">${p.stock[i]===0?"Agotado":p.stock[i]+" u."}</b>`).join("")}</div>
+    <button class="btn line" onclick="sell(${p.id})">Vender en Loja Centro</button></div></article>`}).join("")||'<p class="lead">No hay productos con ese nombre.</p>'}
+
+function renderInventory(){
+  document.getElementById("inventoryRows").innerHTML=products.map(p=>{const m=Math.min(...p.stock);const st=m===0?["out","Agotado"]:m<=LOW?["low","Stock bajo"]:["","Normal"];
+    return `<tr><td>${p.name}<div class="pack" style="color:var(--muted);font-size:12px">${p.pack}</div></td>${p.stock.map(s=>`<td class="n ${s===0?"out":s<=LOW?"low":""}">${s}</td>`).join("")}<td><span class="state ${st[0]}"><i></i>${st[1]}</span></td></tr>`}).join("");
+  document.getElementById("movementRows").innerHTML=movements.map(m=>`<tr><td>${m[0]}</td><td>${m[1]}</td><td>${m[2]}</td><td>${m[3]}</td><td class="n ${m[4].startsWith("+")?"plus":"minus"}">${m[4]}</td><td>${m[5]}</td></tr>`).join("");
+  document.getElementById("totalUnits").textContent=products.reduce((a,p)=>a+p.stock.reduce((x,y)=>x+y,0),0);
+  document.getElementById("alertCount").textContent=products.filter(p=>Math.min(...p.stock)<=LOW).length;
+  document.getElementById("outCount").textContent=products.filter(p=>p.stock.includes(0)).length;
+  document.getElementById("moveCount").textContent=movements.length}
+
+function addLog(type,msg,cls=""){eventCount++;document.getElementById("eventLog").insertAdjacentHTML("afterbegin",`<div><time>${now()}</time><b class="${cls}">${type}</b><span>${msg}</span></div>`)}
+
+function sell(id){const p=products.find(x=>x.id===id);if(p.stock[0]===0){addLog("VENTA",`${p.name} agotado en Loja Centro.`,"err");alert("No hay stock de "+p.name+" en Loja Centro.");return}p.stock[0]--;movements.unshift([now(),"Venta",p.name,"Loja Centro","−1","Caja 01"]);renderProducts();renderInventory();addLog("VENTA",`Caja 01 vende ${p.name}. Quedan ${p.stock[0]} en Loja Centro.`,"ok")}
+
+function concurrentSale(){
+  const p=products[0];p.stock[0]=1;renderProducts();
+  const box=document.getElementById("saleSteps");const step=(t,txt,end)=>box.insertAdjacentHTML("beforeend",`<div class="${end?"end":""}"><em>${t}</em>${txt}</div>`);
+  box.innerHTML="";step("0 ms","Caja 01 y Caja 02 envían REQUEST por el último Arroz Flor.");addLog("REQUEST","Caja 01 y Caja 02 piden acceso a Arroz Flor · Loja Centro.");
+  setTimeout(()=>{step("350 ms","El coordinador "+leader+" envía GRANT a Caja 01. Caja 02 espera en cola.");addLog("GRANT",leader+" concede acceso a Caja 01.","ok")},400);
+  setTimeout(()=>{p.stock[0]=0;step("750 ms","Caja 01 vende y envía RELEASE.");addLog("RELEASE","Caja 01 libera el recurso.");movements.unshift([now(),"Venta","Arroz Flor","Loja Centro","−1","Caja 01"])},850);
+  setTimeout(()=>{step("Resultado","Caja 02 obtiene el turno, pero el stock ya es 0: la venta se rechaza. No hay sobreventa.",true);addLog("RECHAZO","Caja 02 no vende: stock agotado.","err");renderProducts();renderInventory()},1250)}
+
+function renderNodes(){
+  document.getElementById("nodeGrid").innerHTML=nodes.map(n=>{const L=n.alive&&n.id===leader;const cls=!n.alive?"down":L?"leader":n.traitor?"traitor":"";const role=!n.alive?"Sin respuesta":L?"Coordinador":n.traitor?"Traidor":"Participante";
+    return `<div class="node ${cls}"><h3>${n.id}</h3><div class="role">${role}</div><dl><dt>Época</dt><dd>${n.epoch}</dd><dt>Reloj Lamport</dt><dd>${n.lamport}</dd><dt>Desfase Berkeley</dt><dd>${n.offset>0?"+":""}${n.offset} ms</dd></dl></div>`}).join("");
+  const alive=nodes.filter(n=>n.alive).length,ok=alive===4;
+  document.getElementById("homeNodes").textContent=alive+" / 4";
+  document.getElementById("statusText").textContent=`${alive} de 4 nodos activos`;
+  for(const d of ["statusDot","netDot"])document.getElementById(d).style.background=ok?"var(--good)":"var(--bad)";
+  document.getElementById("netText").textContent=(ok?"Red estable":"Nodo caído")+` · época ${epoch}`;
+  document.getElementById("traitorBtn").textContent=nodes[1].traitor?"Volver leal a N2":"Volver traidor a N2"}
+
+function stopCoordinator(){
+  const n=nodes.find(x=>x.alive&&x.id===leader);if(!n){addLog("BULLY","No hay coordinador activo.","err");return}
+  n.alive=false;renderNodes();addLog("HEARTBEAT",`${n.id} no responde.`,"err");
+  const vivos=nodes.filter(x=>x.alive);
+  setTimeout(()=>addLog("ELECTION",`${vivos.map(x=>x.id).join(", ")} inician elección Bully.`),450);
+  setTimeout(()=>{leader=[...vivos].sort((a,b)=>b.id.localeCompare(a.id))[0]?.id;epoch++;vivos.forEach(x=>{x.epoch=epoch;x.lamport+=2});addLog("COORDINATOR",`${leader} es el nuevo coordinador · época ${epoch}.`,"ok");renderNodes()},1050)}
+
+function makeTraitor(){const n=nodes[1];n.traitor=!n.traitor;addLog("FALLO",n.traitor?"N2 enviará valores distintos a cada nodo.":"N2 vuelve a ser leal.",n.traitor?"err":"");renderNodes()}
+
+function syncClocks(){const vivos=nodes.filter(n=>n.alive),avg=Math.round(vivos.reduce((a,n)=>a+n.offset,0)/vivos.length);vivos.forEach(n=>{n.offset=avg;n.lamport++});addLog("BERKELEY",`${leader} promedia los relojes (${avg} ms) y envía ADJUST.`,"ok");renderNodes()}
+
+function proposeOM(){
+  const st=document.getElementById("consensusStatus");
+  if(nodes.filter(x=>x.alive).length<4){st.textContent="OM(1) necesita 4 nodos activos para tolerar un traidor (N ≥ 3f + 1). Reinicie la demostración.";addLog("OM(1)","Ronda cancelada: solo hay "+nodes.filter(x=>x.alive).length+" nodos.","err");return}
+  const ten=nodes.filter(x=>x.id!==leader).map(x=>x.id),traidor=nodes.find(x=>x.traitor);
+  addLog("ORDEN",`${leader} propone ajuste de −3 u. a ${ten.join(", ")}.`);
+  setTimeout(()=>addLog("REENVIO",`Los tenientes se reenvían lo recibido${traidor?"; "+traidor.id+" envía valores falsos":""}.`),350);
+  setTimeout(()=>{const t=traidor&&traidor.id===leader?"El comandante mintió: los nodos leales no tienen mayoría y acuerdan no ajustar.":`Los nodos leales deciden −3 por mayoría${traidor?"; el valor falso de "+traidor.id+" se descarta":""}.`;st.textContent=t;addLog("DECISION",t,"ok")},700)}
+
+function resetDemo(){nodes=[["N1",12,125],["N2",-8,129],["N3",5,127],["N4",-3,131]].map(([id,offset,lamport])=>({id,offset,lamport,alive:true,traitor:false,epoch:7}));leader="N4";epoch=7;document.getElementById("consensusStatus").textContent="Sin rondas de consenso.";renderNodes()}
+function clearLog(){document.getElementById("eventLog").innerHTML=""}
+
+resetDemo();renderFilters();renderProducts();renderInventory();addLog("SISTEMA","Demostración lista.");
+</script>
+</body>
+</html>

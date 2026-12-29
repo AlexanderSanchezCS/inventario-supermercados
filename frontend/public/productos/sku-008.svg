@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 160" fill="none" stroke="#1A1A1A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#fff" d="M48 83c0-8 7-12 15-14 3-20 15-33 31-33 16 0 27 13 30 33 8 2 14 6 14 14v39H48z"/>
+  <path fill="#FFE600" d="M51 88h84v18H51z"/>
+  <path d="M48 83c0-8 7-12 15-14 3-20 15-33 31-33 16 0 27 13 30 33 8 2 14 6 14 14v39H48z"/>
+  <path d="M65 69c5 3 12 4 25 4s21-1 27-4M61 114h58"/>
+  <text x="93" y="101" fill="#1A1A1A" stroke="none" font-family="Arial,sans-serif" font-size="10" font-weight="700" text-anchor="middle">PAN</text>
+</svg>

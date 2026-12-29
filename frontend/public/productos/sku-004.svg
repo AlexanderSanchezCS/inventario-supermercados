@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 160" fill="none" stroke="#1A1A1A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#fff" d="m52 39 12-10h52l12 10-5 88c-19 10-47 10-66 0z"/>
+  <path fill="#FFE600" d="m52 39 12-10h52l12 10-3 15H55z"/>
+  <path d="M55 54h70M57 112h66"/>
+  <path fill="#fff" d="M64 70h52v29H64z"/>
+  <text x="90" y="84" fill="#1A1A1A" stroke="none" font-family="Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">AZUCAR</text>
+  <path d="M79 91h22"/>
+</svg>

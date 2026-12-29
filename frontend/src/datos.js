@@ -22,6 +22,7 @@ export async function pedir(ruta, cuerpo, metodo) {
 
 export const nodo = (n, ruta, cuerpo, metodo) => pedir(`/nodos/${n}/api/${ruta}`, cuerpo, metodo)
 export const inventario = (ruta, cuerpo) => pedir(`/inventario/api/inventario/${ruta}`, cuerpo)
+export const catalogo = (ruta) => pedir(`/catalogo/${ruta}`)
 
 /** Consulta periódica del estado de los nodos y de la autoridad de época. */
 export function useEstado() {
