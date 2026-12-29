@@ -1,0 +1,27 @@
+
+Relojes ANTES de la ronda (desfase en ms respecto a la hora del host)
+  Nodo  desfaseInicial  desfaseActual  lamport
+  N1                0              0       49
+  N2              300            300       50
+  N3             -200           -200       53
+  N4              500            500       56
+
+Ronda Berkeley del coordinador N4 (epoca 5)
+  Diferencias medidas   : {'1': -501, '2': -203, '3': -702, '4': 0}
+  Descartados (atipicos): ninguno
+  Promedio              : -351 ms
+  Ajustes enviados      : {'1': 150, '2': -148, '3': 351, '4': -351}
+  Sin respuesta         : ninguno
+  Mensajes / duracion   : 9 mensajes, 39 ms
+  Desfases antes        : {'1': 0, '2': 300, '3': -200, '4': 500}
+  Desfases despues      : {'1': 150, '2': 152, '3': 151, '4': 149}
+
+Relojes DESPUES de la ronda
+  Nodo  desfaseInicial  desfaseActual  lamport
+  N1                0            150       84
+  N2              300            152       85
+  N3             -200            151       86
+  N4              500            149       85
+
+Diferencia maxima entre relojes despues de la ronda: 3 ms
+RESULTADO: relojes sincronizados con Berkeley.
