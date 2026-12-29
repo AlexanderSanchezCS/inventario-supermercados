@@ -20,9 +20,10 @@ export async function pedir(ruta, cuerpo, metodo) {
   return texto ? JSON.parse(texto) : null
 }
 
-export const nodo = (n, ruta, cuerpo, metodo) => pedir(`/nodos/${n}/api/${ruta}`, cuerpo, metodo)
-export const inventario = (ruta, cuerpo) => pedir(`/inventario/api/inventario/${ruta}`, cuerpo)
-export const catalogo = (ruta) => pedir(`/catalogo/${ruta}`)
+export const nodo = (n, ruta, cuerpo, metodo) => pedir(`/api/nodos/${n}/${ruta}`, cuerpo, metodo)
+export const inventario = (ruta, cuerpo) => pedir(`/api/inventario/${ruta}`, cuerpo)
+export const catalogo = (ruta) => pedir(`/api/catalogo/${ruta}`)
+export const ventas = (ruta = '', cuerpo, metodo) => pedir(`/api/ventas${ruta ? `/${ruta}` : ''}`, cuerpo, metodo)
 
 /** Consulta periódica del estado de los nodos y de la autoridad de época. */
 export function useEstado() {

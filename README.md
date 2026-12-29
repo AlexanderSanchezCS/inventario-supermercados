@@ -25,13 +25,16 @@ seleccionados para la entrega final.
 | `nodo-coordinacion` | Cuatro procesos de coordinación N1–N4 con los algoritmos, puertos 8081–8084 |
 | `ms-inventario` | Autoridad de escritura PostgreSQL, Outbox y fencing, puerto 8085 |
 | `ms-catalogo` | Productos y sucursales con base de datos propia, puerto 8086 |
-| `frontend` | Panel de monitoreo (React y Web STOMP), http://localhost:3000 |
-| `api-gateway`, `ms-ventas` | Espacios reservados |
+| `ms-ventas` | Registro persistente e idempotente del historial de ventas, puerto 8087 |
+| `api-gateway` | Enrutamiento de catálogo, inventario, ventas y nodos, puerto 8088 |
+| `frontend` | Panel React; REST a través del Gateway y Web STOMP, http://localhost:3000 |
 | `pruebas` | Pruebas distribuidas y guion de demostración |
 | `docs` | Contratos y documentos de fase |
 
 RabbitMQ Management está disponible en `http://127.0.0.1:15672` para el entorno
 local. El exchange de comunicación entre nodos es `inventario.nodos`.
+El Gateway se publica en el puerto host 8088 para no interferir con servicios
+locales que ya utilicen 8080.
 
 ## Compilar e iniciar
 
@@ -41,6 +44,8 @@ Ejecutar desde una terminal en la raíz del repositorio:
 mvn -f nodo-coordinacion/pom.xml clean package
 mvn -f ms-inventario/pom.xml clean package
 mvn -f ms-catalogo/pom.xml clean package
+mvn -f ms-ventas/pom.xml clean package
+mvn -f api-gateway/pom.xml clean package
 docker compose up -d --build
 docker compose ps
 ```
@@ -59,6 +64,7 @@ python3 pruebas/probar-eleccion.py
 python3 pruebas/probar-coordinador-caido.py
 python3 pruebas/probar-om1.py
 python3 pruebas/probar-catalogo.py
+python3 pruebas/probar-ventas-servicio.py
 python3 pruebas/probar-outbox-replicas.py
 ```
 

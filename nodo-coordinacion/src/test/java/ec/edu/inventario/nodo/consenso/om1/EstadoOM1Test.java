@@ -3,6 +3,7 @@ package ec.edu.inventario.nodo.consenso.om1;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -12,6 +13,12 @@ class EstadoOM1Test {
 
     private static EstadoOM1 teniente() {
         return new EstadoOM1(UUID.randomUUID(), "SKU-001:S1", 4, 3);
+    }
+
+    private static EstadoOM1 comandante() {
+        EstadoOM1 ronda = new EstadoOM1(UUID.randomUUID(), "SKU-001:S1", 4, 3);
+        ronda.proponer(-3);
+        return ronda;
     }
 
     @Test
@@ -55,5 +62,29 @@ class EstadoOM1Test {
         assertTrue(n1.registrar(4, -3));
         assertFalse(n1.registrar(4, 99));
         assertEquals(-3, n1.vista().valoresRecibidos().get(4));
+    }
+
+    @Test
+    void dosDecisionesIgualesProducenAcuerdoAplicable() {
+        EstadoOM1 ronda = comandante();
+        assertTrue(ronda.registrarDecisionTeniente(1, -3).isEmpty());
+        assertEquals(OptionalInt.of(-3), ronda.registrarDecisionTeniente(2, -3));
+    }
+
+    @Test
+    void decisionesCeroNoProducenUnaMerma() {
+        EstadoOM1 ronda = comandante();
+        ronda.registrarDecisionTeniente(1, EstadoOM1.SIN_AJUSTE);
+        assertEquals(OptionalInt.of(EstadoOM1.SIN_AJUSTE),
+                ronda.registrarDecisionTeniente(2, EstadoOM1.SIN_AJUSTE));
+    }
+
+    @Test
+    void decisionesRepetidasNoCuentanComoVotosAdicionalesNiAplicanDosVeces() {
+        EstadoOM1 ronda = comandante();
+        assertTrue(ronda.registrarDecisionTeniente(1, -3).isEmpty());
+        assertTrue(ronda.registrarDecisionTeniente(1, -3).isEmpty());
+        assertEquals(OptionalInt.of(-3), ronda.registrarDecisionTeniente(2, -3));
+        assertTrue(ronda.registrarDecisionTeniente(3, -3).isEmpty());
     }
 }

@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -19,15 +20,25 @@ public final class EstadoOM1 {
     /** Decisión por defecto cuando no hay mayoría (no se aplica ningún ajuste). */
     public static final int SIN_AJUSTE = 0;
 
+    public enum EstadoAplicacion {
+        NO_APLICA, PENDIENTE, CONFIRMADA, SIN_STOCK, ERROR
+    }
+
+    public record Aplicacion(EstadoAplicacion estado, UUID operacionMutex, Integer stockResultante) {}
+
     public record Vista(UUID operacionId, String recurso, int comandante,
-                        Map<Integer, Integer> valoresRecibidos, Integer decision) {}
+                        Map<Integer, Integer> valoresRecibidos, Integer decision, Aplicacion aplicacion) {}
 
     private final UUID operacionId;
     private final String recurso;
     private final int comandante;
     private final int esperados;
     private final Map<Integer, Integer> valores = new TreeMap<>();
+    private final Map<Integer, Integer> decisionesTenientes = new TreeMap<>();
     private Integer decision;
+    private boolean decisionEnviada;
+    private boolean decisionesTenientesResueltas;
+    private Aplicacion aplicacion = new Aplicacion(EstadoAplicacion.NO_APLICA, null, null);
 
     /** esperados = número de tenientes (1 valor directo + reenvíos de los demás). */
     public EstadoOM1(UUID operacionId, String recurso, int comandante, int esperados) {
@@ -40,6 +51,7 @@ public final class EstadoOM1 {
     /** El comandante decide su propio valor. */
     public synchronized void proponer(int valor) {
         decision = valor;
+        aplicacion = new Aplicacion(EstadoAplicacion.PENDIENTE, null, null);
     }
 
     /**
@@ -56,12 +68,51 @@ public final class EstadoOM1 {
         return true;
     }
 
+    /** Registra votos únicos de tenientes y devuelve el acuerdo una sola vez. */
+    public synchronized OptionalInt registrarDecisionTeniente(int origen, int valor) {
+        if (origen == comandante || decisionesTenientesResueltas || decisionesTenientes.size() >= esperados
+                || decisionesTenientes.putIfAbsent(origen, valor) != null) {
+            return OptionalInt.empty();
+        }
+
+        Map<Integer, Integer> conteo = new HashMap<>();
+        decisionesTenientes.values().forEach(v -> conteo.merge(v, 1, Integer::sum));
+        int mayoriaNecesaria = esperados / 2 + 1;
+        for (Map.Entry<Integer, Integer> entrada : conteo.entrySet()) {
+            if (entrada.getValue() >= mayoriaNecesaria) {
+                decisionesTenientesResueltas = true;
+                return OptionalInt.of(entrada.getKey());
+            }
+        }
+        if (decisionesTenientes.size() == esperados) {
+            decisionesTenientesResueltas = true;
+            return OptionalInt.of(SIN_AJUSTE);
+        }
+        return OptionalInt.empty();
+    }
+
+    public synchronized boolean marcarDecisionEnviada() {
+        if (decision == null || decisionEnviada) {
+            return false;
+        }
+        decisionEnviada = true;
+        return true;
+    }
+
+    public synchronized void actualizarAplicacion(EstadoAplicacion estado, UUID operacionMutex,
+                                                    Integer stockResultante) {
+        if (aplicacion.estado() == EstadoAplicacion.PENDIENTE) {
+            aplicacion = new Aplicacion(estado, operacionMutex, stockResultante);
+        }
+    }
+
     public int comandante() {
         return comandante;
     }
 
     public synchronized Vista vista() {
-        return new Vista(operacionId, recurso, comandante, Collections.unmodifiableMap(new TreeMap<>(valores)), decision);
+        return new Vista(operacionId, recurso, comandante,
+                Collections.unmodifiableMap(new TreeMap<>(valores)), decision, aplicacion);
     }
 
     /** Valor que aparece en más de la mitad de los votos; si no hay, SIN_AJUSTE. */

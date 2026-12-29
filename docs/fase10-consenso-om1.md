@@ -5,8 +5,9 @@
 Se eligió OM(1), el algoritmo de Lamport, Shostak y Pease para un comandante
 y tres tenientes. El ensayo usa cuatro procesos: `N = 4` y tolera `f = 1`
 nodo traidor, por lo que satisface `N >= 3f + 1`. Esta fase implementa una
-ronda de consenso para acordar un ajuste de inventario; no cambia el protocolo
-de exclusión mutua ni la autoridad de escritura.
+ronda de consenso para acordar una merma. Una decisión distinta de
+`SIN_AJUSTE` se aplica como una venta ordinaria por el servidor centralizado;
+no cambia la autoridad de escritura ni el protocolo de exclusión mutua.
 
 La implementación usa **Strategy** en `Comportamiento` para separar el envío
 leal del envío traidor, y **Observer** mediante `@EventListener` para recibir
@@ -28,10 +29,27 @@ se consultan mediante `CoordinadorActual`; el proveedor es `CoordinadorDinamico`
    Al completar los tres, decide el valor que tenga mayoría estricta.
 4. Si ningún valor tiene mayoría, decide `SIN_AJUSTE` (`0`). Los mensajes
    repetidos del mismo origen no cuentan como votos adicionales.
+5. Cada teniente envía una sola vez `DECISION` al comandante con su decisión.
+   El comandante cuenta una decisión por teniente; una mayoría de dos sobre
+   tres con el mismo valor `v` acuerda la aplicación.
+6. Si `v` es distinto de cero, el comandante solicita una venta por
+   `CentralizadoService.solicitarVenta`, usando el identificador de ronda como
+   `ventaId` y la cantidad `-v`. La operación atraviesa REQUEST/GRANT/RELEASE,
+   fencing y Outbox. El mismo `ventaId` hace idempotente el descuento.
+   Si `v` es `SIN_AJUSTE`, no se envía ninguna solicitud al inventario.
 
-Con cuatro nodos hay **9 mensajes por ronda**: 3 `ORDEN` y 6 `REENVIO`.
-Los mensajes se correlacionan con `operacionId`; se filtran por algoritmo,
-comandante, recurso y época.
+Solo se aceptan mermas entre `-1` y `-1000`; otras propuestas responden HTTP
+400. Con cuatro nodos hay **12 mensajes por ronda completa**: 3 `ORDEN`,
+6 `REENVIO` y 3 `DECISION`. Los mensajes se correlacionan con `operacionId`;
+se filtran por algoritmo, comandante, recurso y época. Los votos repetidos no
+cuentan dos veces y la ronda inicia como máximo una solicitud de exclusión
+mutua.
+
+El estado `aplicacion` se publica en la vista de la ronda del comandante:
+`NO_APLICA`, `PENDIENTE`, `CONFIRMADA`, `SIN_STOCK` o `ERROR`, junto con
+`operacionMutex` y `stockResultante` cuando existan. Un `ObjectProvider`
+permite ejecutar sin error cuando `CentralizadoService` no está disponible;
+en ese modo la ronda queda `NO_APLICA`.
 
 ## Endpoints de ensayo
 
@@ -40,8 +58,8 @@ Disponibles en cada nodo, con su puerto local correspondiente entre 8081 y
 
 | Método y ruta | Función |
 |---|---|
-| `POST /api/consenso/ajustes` | Inicia una ronda en el coordinador. JSON: `{"recurso":"SKU-001:S1","ajuste":-3}`. Responde `202` con el `operacionId`. |
-| `GET /api/consenso/ajustes/{id}` | Consulta valores recibidos y decisión de la ronda en ese nodo. |
+| `POST /api/consenso/ajustes` | Inicia una ronda en el coordinador. JSON: `{"recurso":"SKU-001:S1","ajuste":-3}`. Solo admite `-1` a `-1000`; responde `202` con el `operacionId`. |
+| `GET /api/consenso/ajustes/{id}` | Consulta valores, decisión y aplicación de la ronda en ese nodo. La aplicación se completa en la vista del comandante. |
 | `PUT /api/consenso/traidor?activo=true` | Activa el comportamiento bizantino simulado en ese nodo. |
 | `PUT /api/consenso/traidor?activo=false` | Restaura el comportamiento leal. |
 
@@ -66,21 +84,21 @@ prepara los comportamientos de cada escenario y los restablece al final.
 
 ## Resultados de los escenarios
 
-Verificación distribuida ejecutada el 28/12/2026:
+Verificación distribuida ejecutada el 28/12/2026. El guion crea stock 10 en
+ms-inventario antes de cada ronda y comprueba el stock autorizado al terminar:
 
-| Escenario | Resultado observado en los tenientes | Conclusión |
+| Escenario | Decisión de los tenientes leales | Aplicación y stock final |
 |---|---|---|
-| Todos leales | N1, N2 y N3 reciben tres valores `-3` y deciden `-3` | Acuerdo sobre la propuesta |
-| Teniente N2 traidor | N1 recibe `-2,-3,-3`; N3 recibe `-3,0,-3`. Los tenientes leales deciden `-3` | La mentira de N2 no cambia la mayoría de los leales |
-| Comandante N4 traidor | Cada teniente recibe tres valores distintos; N1, N2 y N3 deciden `0` | Los leales coinciden en `SIN_AJUSTE` |
+| Todos leales | `-3` | `CONFIRMADA`; stock 10 → 7 |
+| Teniente N2 traidor | `-3` | `CONFIRMADA`; stock 10 → 7 |
+| Comandante N4 traidor | `0` (`SIN_AJUSTE`) | `NO_APLICA`; stock permanece en 10 |
 
 Comandos de compilación y prueba:
 
 ```bash
 mvn -f nodo-coordinacion/pom.xml clean package
-mvn -f ms-inventario/pom.xml clean package
-docker compose up -d --build
-docker compose ps
+docker compose up -d --build nodo1 nodo2 nodo3 nodo4 panel
+sleep 40
 python3 pruebas/probar-om1.py
 ```
 
@@ -88,17 +106,11 @@ python3 pruebas/probar-om1.py
 
 - El ensayo no usa firmas criptográficas ni autentica los mensajes ante
   procesos maliciosos; `TRAIDOR` es una simulación dentro del proceso.
-- Las rondas se guardan en memoria local y el coordinador fijo no elige ni
-  cambia automáticamente ante una caída.
-- Una decisión de OM(1) **no se aplica automáticamente** a PostgreSQL ni a las
-  réplicas H2. Consenso y exclusión mutua son responsabilidades separadas.
-- Un ajuste solo debe llegar a la autoridad `ms-inventario` como una operación
-  ordinaria protegida por el algoritmo de exclusión mutua activo, con la época
-  y el fencing validados. El Gateway tampoco debe escribir directamente en
-  PostgreSQL ni en la cola de escritura.
-
-La propuesta de integración completa queda pendiente de confirmación: reunir
-las decisiones de los tenientes, rechazar la ronda si no hay una decisión
-leal común distinta de `SIN_AJUSTE`, y ejecutar el ajuste aceptado como una
-operación normal dentro de la exclusión mutua. Este documento no introduce
-ese cambio de comportamiento.
+- Las rondas se guardan en memoria local; una caída del proceso pierde su
+  estado de consenso. La elección dinámica del coordinador es responsabilidad
+  de Bully.
+- OM(1) no escribe directamente en PostgreSQL ni en las réplicas H2. La merma
+  se envía a `ms-inventario` únicamente desde la sección crítica del
+  `CentralizadoService`, con la época y el fencing validados.
+- Si dos tenientes acuerdan `SIN_AJUSTE`, si no hay mayoría o si
+  `CentralizadoService` no está configurado, no se solicita ningún descuento.

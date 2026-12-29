@@ -20,7 +20,7 @@ public class ConsensoController {
         this.service = service;
     }
 
-    /** Solo en el coordinador: {"recurso": "SKU-001:S1", "ajuste": -3} */
+    /** Solo en el coordinador: {"recurso": "SKU-001:S1", "ajuste": -3}; ajuste entre -1 y -1000. */
     @PostMapping("/ajustes")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public EstadoOM1.Vista proponer(@RequestBody Propuesta propuesta) {
