@@ -1,0 +1,15 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: ms-catalogo
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/catalogo}
+    username: ${DATABASE_USER:catalogo}
+    password: ${DATABASE_PASSWORD:catalogo_dev}
+    hikari:
+      maximum-pool-size: 5
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
