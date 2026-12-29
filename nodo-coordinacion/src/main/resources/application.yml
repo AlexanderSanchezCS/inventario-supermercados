@@ -35,3 +35,14 @@ cluster:
   epoch: ${CLUSTER_EPOCH:1}
   mutex-algorithm: ${MUTEX_ALGORITHM:CENTRALIZADO}
   replica-queue: inventario.replica.${cluster.node-id}
+  desfase-ms: ${DESFASE_MS:0}
+  berkeley-intervalo-ms: ${BERKELEY_INTERVALO_MS:15000}
+  berkeley-espera-ms: ${BERKELEY_ESPERA_MS:2000}
+  berkeley-tolerancia-ms: ${BERKELEY_TOLERANCIA_MS:1000}
+  # BULLY, ANILLO o FIJO (coordinador manual de las fases 03 a 08)
+  election-algorithm: ${ELECTION_ALGORITHM:BULLY}
+  heartbeat-ms: ${HEARTBEAT_MS:1000}
+  heartbeat-timeout-ms: ${HEARTBEAT_TIMEOUT_MS:3000}
+  election-ok-timeout-ms: ${ELECTION_OK_TIMEOUT_MS:1000}
+  election-coordinator-timeout-ms: ${ELECTION_COORDINATOR_TIMEOUT_MS:5000}
+  monitor-exchange: inventario.monitor

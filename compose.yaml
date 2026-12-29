@@ -6,6 +6,9 @@ x-node-env: &node-env
   COORDINATOR_ID: "${COORDINATOR_ID:-4}"
   CLUSTER_EPOCH: "${CLUSTER_EPOCH:-1}"
   MUTEX_ALGORITHM: "${MUTEX_ALGORITHM:-CENTRALIZADO}"
+  ELECTION_ALGORITHM: "${ELECTION_ALGORITHM:-BULLY}"
+  HEARTBEAT_MS: "${HEARTBEAT_MS:-1000}"
+  HEARTBEAT_TIMEOUT_MS: "${HEARTBEAT_TIMEOUT_MS:-3000}"
   JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
   REPLICA_DB_URL: "jdbc:h2:file:/app/replica/data/inventario;DB_CLOSE_ON_EXIT=FALSE"
 
@@ -24,6 +27,9 @@ services:
       RABBITMQ_DEFAULT_PASS: inventario_dev
     ports:
       - "127.0.0.1:15672:15672"
+      - "127.0.0.1:15674:15674"
+    volumes:
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
@@ -35,6 +41,7 @@ services:
     environment:
       <<: *node-env
       NODE_ID: "1"
+      DESFASE_MS: "0"
     ports:
       - "127.0.0.1:8081:8080"
     volumes:
@@ -45,6 +52,7 @@ services:
     environment:
       <<: *node-env
       NODE_ID: "2"
+      DESFASE_MS: "300"
     ports:
       - "127.0.0.1:8082:8080"
     volumes:
@@ -55,6 +63,7 @@ services:
     environment:
       <<: *node-env
       NODE_ID: "3"
+      DESFASE_MS: "-200"
     ports:
       - "127.0.0.1:8083:8080"
     volumes:
@@ -65,6 +74,7 @@ services:
     environment:
       <<: *node-env
       NODE_ID: "4"
+      DESFASE_MS: "500"
     ports:
       - "127.0.0.1:8084:8080"
     volumes:
@@ -100,9 +110,46 @@ services:
     ports:
       - "127.0.0.1:8085:8080"
 
+  postgres-catalogo:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: catalogo
+      POSTGRES_USER: catalogo
+      POSTGRES_PASSWORD: catalogo_dev
+    volumes:
+      - catalogo-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalogo -d catalogo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ms-catalogo:
+    build: ./ms-catalogo
+    image: inventario/ms-catalogo:dev
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres-catalogo:5432/catalogo
+      DATABASE_USER: catalogo
+      DATABASE_PASSWORD: catalogo_dev
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+    depends_on:
+      postgres-catalogo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8086:8080"
+  panel:
+    build: ./frontend
+    image: inventario/panel:dev
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:8080"
+
 volumes:
   inventario-data:
   replica-nodo1:
   replica-nodo2:
   replica-nodo3:
   replica-nodo4:
+  catalogo-data:

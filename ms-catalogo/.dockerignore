@@ -1,0 +1,4 @@
+*
+!Dockerfile
+!target/
+!target/ms-catalogo-0.1.0.jar

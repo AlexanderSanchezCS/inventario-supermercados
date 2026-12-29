@@ -1,4 +1,4 @@
-# Fase 09: consenso bizantino OM(1)
+# Fase 10: consenso bizantino OM(1)
 
 ## Selección y alcance
 
@@ -16,8 +16,7 @@ mantiene la lógica de una ronda aislada de Spring y RabbitMQ.
 El comandante configurado actualmente es N4. La comunicación utiliza el
 contrato compartido: exchange directo `inventario.nodos`, colas
 `inventario.nodo.<id>` y routing keys `nodo.<id>`. El coordinador y la época
-se consultan mediante `CoordinadorActual`; en esta rama el proveedor es aún
-`CoordinadorFijo`.
+se consultan mediante `CoordinadorActual`; el proveedor es `CoordinadorDinamico`, que actualiza la elección Bully.
 
 ## Flujo de una ronda
 

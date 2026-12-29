@@ -43,6 +43,9 @@ public class OM1Service {
         if (recurso == null || !RECURSO.matcher(recurso).matches()) {
             throw new IllegalArgumentException("Recurso invalido, use productoId:sucursalId");
         }
+        if (!coordinador.disponible()) {
+            throw new IllegalArgumentException("No hay coordinador elegido todavia; espere a que termine la eleccion");
+        }
         CoordinadorActual.Estado actual = coordinador.actual();
         int yo = mensajes.nodoId();
         if (actual.nodoId() != yo) {
