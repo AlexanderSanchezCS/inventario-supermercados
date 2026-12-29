@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 160" fill="none" stroke="#1A1A1A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#fff" d="m58 31 11-7h42l11 7 8 18-6 79c-21 11-47 11-68 0l-6-79z"/>
+  <path fill="#FFE600" d="m58 31 11-7h42l11 7 8 18H50z"/>
+  <path d="M50 49h80M60 112h60"/>
+  <path fill="#fff" d="M64 67h52v34H64z"/>
+  <text x="90" y="81" fill="#1A1A1A" stroke="none" font-family="Arial,sans-serif" font-size="9" font-weight="700" text-anchor="middle">DETERGENTE</text>
+  <path d="M77 90h26M82 95h16"/>
+</svg>

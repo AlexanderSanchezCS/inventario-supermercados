@@ -13,6 +13,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       ...nodos,
+      '/catalogo/': { target: 'http://127.0.0.1:8086', rewrite: (ruta) => ruta.replace('/catalogo/', '/') },
       '/inventario/': { target: 'http://127.0.0.1:8085', rewrite: (ruta) => ruta.replace('/inventario/', '/') },
       '/ws': { target: 'ws://127.0.0.1:15674', ws: true },
     },

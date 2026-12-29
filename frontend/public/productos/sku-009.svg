@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 160" fill="none" stroke="#1A1A1A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#fff" d="M59 37h62l-5 12 7 9v68c-20 10-46 10-66 0V58l7-9z"/>
+  <path fill="#FFE600" d="M59 37h62l-5 12H64z"/>
+  <path d="M64 58h54M64 118c17 8 37 8 54 0"/>
+  <path fill="#fff" d="M68 72h46v31H68z"/>
+  <text x="91" y="85" fill="#1A1A1A" stroke="none" font-family="Arial,sans-serif" font-size="10" font-weight="700" text-anchor="middle">CAFE</text>
+  <path d="M89 91c-6-5-12 4-5 8 5 3 9-2 7-7 2-5 8-10 13-7M84 94l9-8"/>
+</svg>

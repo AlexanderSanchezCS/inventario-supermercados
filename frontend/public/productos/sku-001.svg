@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 160" fill="none" stroke="#1A1A1A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#fff" d="M54 31h72l10 16-8 83c-23 10-53 10-76 0l-8-83z"/>
+  <path fill="#FFE600" d="M54 31h72l10 16H46z"/>
+  <path d="M55 48h70M55 112h70"/>
+  <path fill="#fff" d="M66 70h48v28H66z"/>
+  <text x="90" y="84" fill="#1A1A1A" stroke="none" font-family="Arial,sans-serif" font-size="12" font-weight="700" text-anchor="middle">ARROZ</text>
+  <path d="M76 90h28M83 94h14"/>
+  <path d="m75 58 5-4 5 4M94 58l5-4 5 4"/>
+</svg>
