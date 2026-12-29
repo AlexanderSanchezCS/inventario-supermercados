@@ -137,6 +137,59 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:8086:8080"
+
+  postgres-ventas:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ventas
+      POSTGRES_USER: ventas
+      POSTGRES_PASSWORD: ventas_dev
+    volumes:
+      - ventas-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ventas -d ventas"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ms-ventas:
+    build: ./ms-ventas
+    image: inventario/ms-ventas:dev
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres-ventas:5432/ventas
+      DATABASE_USER: ventas
+      DATABASE_PASSWORD: ventas_dev
+      NODOS_URL: "http://nodo1:8080,http://nodo2:8080,http://nodo3:8080,http://nodo4:8080"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+    depends_on:
+      postgres-ventas:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8087:8080"
+
+  api-gateway:
+    build: ./api-gateway
+    image: inventario/api-gateway:dev
+    depends_on:
+      ms-catalogo:
+        condition: service_started
+      ms-inventario:
+        condition: service_started
+      ms-ventas:
+        condition: service_started
+      nodo1:
+        condition: service_started
+      nodo2:
+        condition: service_started
+      nodo3:
+        condition: service_started
+      nodo4:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8088:8080"
+
   panel:
     build: ./frontend
     image: inventario/panel:dev
@@ -153,3 +206,4 @@ volumes:
   replica-nodo3:
   replica-nodo4:
   catalogo-data:
+  ventas-data:

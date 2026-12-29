@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import Diagrama from './Diagrama.jsx'
-import { SimulacionConcurrente, enviarVenta, esperarVenta } from './Venta.jsx'
-import { NODOS, catalogo, inventario, nodo, useEstado, useMensajes } from './datos.js'
+import { SimulacionConcurrente, enviarVenta } from './Venta.jsx'
+import { NODOS, catalogo, inventario, nodo, ventas as consultarVentas, useEstado, useMensajes } from './datos.js'
 
 const ICONS = {
   bag: <><path d="M20 14h24l4 8v30a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3V22z" /><path d="M16 22h32" /><rect x="24" y="31" width="16" height="12" rx="1" /></>,
@@ -69,8 +69,8 @@ function useCatalogo() {
   const recargar = useCallback(async () => {
     try {
       const [listaProductos, listaSucursales] = await Promise.all([
-        catalogo('api/catalogo/productos'),
-        catalogo('api/catalogo/sucursales'),
+        catalogo('productos'),
+        catalogo('sucursales'),
       ])
       setProductos(listaProductos.filter((producto) => producto.activo))
       setSucursales(listaSucursales.filter((sucursal) => sucursal.activa))
@@ -163,6 +163,26 @@ function useRelojes() {
 const claveStock = (producto, sucursal) => `${producto}:${sucursal}`
 const hora = (ms = Date.now()) => new Date(ms).toLocaleTimeString('es-EC', { hour12: false })
 const errorTexto = (e) => e?.message ?? 'Error inesperado'
+
+// Observer: carga el historial persistente y permite refrescarlo tras cada venta.
+function useHistorialVentas() {
+  const [historial, setHistorial] = useState([])
+  const [error, setError] = useState('')
+
+  const recargar = useCallback(async () => {
+    try {
+      const lista = await consultarVentas()
+      if (!Array.isArray(lista)) throw new Error('El historial devolvió un formato inválido.')
+      setHistorial(lista)
+      setError('')
+    } catch (e) {
+      setError(`No se pudo cargar el historial de ventas: ${errorTexto(e)}`)
+    }
+  }, [])
+
+  useEffect(() => { recargar() }, [recargar])
+  return { historial, error, recargar }
+}
 
 function Precio({ valor }) {
   const [entero, centavos] = Number(valor).toFixed(2).split('.')
@@ -356,7 +376,7 @@ function VistaCatalogo({
   )
 }
 
-function VistaInventario({ productos, sucursales, existencias, movimientos, errorStock, onCargarStock, cargandoDemo }) {
+function VistaInventario({ productos, sucursales, existencias, movimientos, errorStock, errorVentas, onCargarStock, cargandoDemo }) {
   const claves = productos.flatMap((p) => sucursales.map((s) => existencias[claveStock(p.productoId, s.sucursalId)]))
   const registradas = claves.filter((valor) => valor !== null && valor !== undefined)
   const unidades = registradas.reduce((suma, cantidad) => suma + cantidad, 0)
@@ -373,6 +393,7 @@ function VistaInventario({ productos, sucursales, existencias, movimientos, erro
         </button>
       </div>
       {errorStock && <p className="aviso error" role="alert">{errorStock}</p>}
+      {errorVentas && <p className="aviso error" role="alert">{errorVentas}</p>}
       <div className="caja resumen-stock">
         <div><b>{unidades}</b><span>Unidades en total</span></div>
         <div><b>{bajo}</b><span>Ubicaciones con stock bajo (≤ 7)</span></div>
@@ -409,9 +430,9 @@ function VistaInventario({ productos, sucursales, existencias, movimientos, erro
           <table>
             <thead><tr><th>Hora</th><th>Tipo</th><th>Producto</th><th>Sucursal</th><th className="numero">Cantidad</th><th>Origen</th></tr></thead>
             <tbody>{movimientos.length ? movimientos.map((m) => (
-              <tr key={m.id}><td>{m.hora}</td><td>Venta</td><td>{m.producto}</td><td>{m.sucursal}</td>
+              <tr key={m.id}><td>{m.hora}</td><td>{m.tipo}</td><td>{m.producto}</td><td>{m.sucursal}</td>
                 <td className="numero">{m.cantidad}</td><td>Caja N{m.nodo}</td></tr>
-            )) : <tr><td colSpan={6} className="vacio-tabla">Todavía no hay ventas realizadas desde este panel.</td></tr>}</tbody>
+            )) : <tr><td colSpan={6} className="vacio-tabla">Todavía no hay ventas registradas.</td></tr>}</tbody>
           </table>
         </div>
       </section>
@@ -453,6 +474,22 @@ function FichaNodo({ numero, datos, reloj, esCoordinador, traidor }) {
       </dl>
     </article>
   )
+}
+
+function textoAplicacionConsenso(resultado) {
+  const aplicacion = resultado.aplicacion
+  if (aplicacion.estado === 'CONFIRMADA' && aplicacion.stockResultante !== null) {
+    const stockAnterior = aplicacion.stockResultante - resultado.ajuste
+    return `Aplicado al inventario: stock ${stockAnterior} → ${aplicacion.stockResultante}`
+  }
+  if (aplicacion.estado === 'NO_APLICA') {
+    return resultado.decisiones.every(([, ronda]) => ronda.decision === 0)
+      ? 'Sin ajuste: el comandante fue traidor'
+      : 'Sin ajuste: no se aplicó una merma acordada.'
+  }
+  if (aplicacion.estado === 'SIN_STOCK') return 'Sin ajuste: stock insuficiente.'
+  if (aplicacion.estado === 'PENDIENTE') return 'Aplicación al inventario pendiente.'
+  return 'No se pudo aplicar el ajuste al inventario (ERROR).'
 }
 
 function VistaSistema({
@@ -500,6 +537,9 @@ function VistaSistema({
                       .map(([origen, valor]) => `N${origen}: ${valor}`).join(', ')} · decide ${ronda.decision}`}</li>
                   ))}
                 </ul>
+                {resultadoConsenso.aplicacion && <p className="resultado-secundario">
+                  {textoAplicacionConsenso(resultadoConsenso)}
+                </p>}
               </>
               : resultadoConsenso || `Coordinador N${coordinador ?? '—'} · ${conectado ? 'mensajería conectada' : 'mensajería sin conexión'}`}
           </div>
@@ -516,13 +556,13 @@ export default function App() {
   const { mensajes, conectado, limpiar } = useMensajes()
   const { productos, sucursales, cargando: cargandoCatalogo, error: errorCatalogo } = useCatalogo()
   const { existencias, cargando: cargandoStock, error: errorStock, recargar: recargarStocks } = useExistencias(productos, sucursales)
+  const { historial: historialVentas, error: errorVentas, recargar: recargarVentas } = useHistorialVentas()
   const { relojes, errores: erroresRelojes, recargar: recargarRelojes } = useRelojes()
   const [vista, setVista] = useState('Resumen')
   const [busqueda, setBusqueda] = useState('')
   const [filtroSucursal, setFiltroSucursal] = useState('')
   const [sucursalVenta, setSucursalVenta] = useState('')
   const [nodoVenta, setNodoVenta] = useState(1)
-  const [movimientos, setMovimientos] = useState([])
   const [traidores, setTraidores] = useState({})
   const [resultadoAccion, setResultadoAccion] = useState('')
   const [resultadoBerkeley, setResultadoBerkeley] = useState(null)
@@ -533,6 +573,15 @@ export default function App() {
   const activos = NODOS.filter((n) => estado.nodos[n]?.activo).length
   const productosActivos = productos
   const branchesActivas = sucursales
+  const movimientos = historialVentas.map((venta) => ({
+    id: venta.ventaId,
+    hora: venta.creadaEn ? hora(Date.parse(venta.creadaEn)) : '—',
+    tipo: venta.estado === 'CONFIRMADA' ? 'Venta confirmada' : venta.estado,
+    producto: productos.find((producto) => producto.productoId === venta.productoId)?.nombre ?? venta.productoId,
+    sucursal: sucursales.find((sucursal) => sucursal.sucursalId === venta.sucursalId)?.nombre ?? venta.sucursalId,
+    cantidad: venta.estado === 'CONFIRMADA' ? `-${venta.cantidad}` : '—',
+    nodo: venta.nodoOrigen,
+  }))
 
   useEffect(() => {
     if (!sucursales.length) return
@@ -540,30 +589,16 @@ export default function App() {
     setFiltroSucursal((anterior) => anterior && !sucursales.some((s) => s.sucursalId === anterior) ? '' : anterior)
   }, [sucursales])
 
-  const actualizarMovimiento = (resultado, producto, sucursal, origen) => {
-    if (resultado?.estado !== 'CONFIRMADA') return
-    setMovimientos((anteriores) => [{
-      id: resultado.ventaId,
-      hora: hora(),
-      producto: producto.nombre,
-      sucursal: sucursal.nombre,
-      cantidad: '-1',
-      nodo: origen,
-    }, ...anteriores].slice(0, 100))
-  }
-
   const vender = async (producto, sucursal) => {
     if (!sucursal || busy) return
     setBusy(true)
     setResultadoAccion(`N${nodoVenta} solicita acceso para ${producto.nombre} en ${sucursal.nombre}.`)
     try {
-      const solicitud = await enviarVenta(nodoVenta, `${producto.productoId}:${sucursal.sucursalId}`)
-      const final = await esperarVenta(nodoVenta, solicitud.operacionId)
-      const resultado = final.resultado
-      if (!resultado) throw new Error('La operación terminó sin respuesta de inventario.')
-      setResultadoAccion(`${resultado.estado === 'CONFIRMADA' ? 'Venta confirmada' : resultado.estado} · ${producto.nombre} · ${sucursal.nombre}.`)
-      actualizarMovimiento(resultado, producto, sucursal, nodoVenta)
-      await Promise.all([recargarStocks(), refrescarEstado()])
+      const venta = await enviarVenta(nodoVenta, producto.productoId, sucursal.sucursalId)
+      const estado = venta.estado === 'CONFIRMADA' ? 'Venta confirmada'
+        : venta.estado === 'PENDIENTE' ? 'Venta pendiente de resolución' : venta.estado
+      setResultadoAccion(`${estado} · ${producto.nombre} · ${sucursal.nombre}.`)
+      await Promise.all([recargarStocks(), refrescarEstado(), recargarVentas()])
     } catch (e) {
       setResultadoAccion(`No se completó la venta: ${errorTexto(e)}`)
     } finally {
@@ -628,16 +663,15 @@ export default function App() {
     const recurso = `${producto.productoId}:${sucursalId}`
     try {
       await inventario('pruebas/stock', { productoId: producto.productoId, sucursalId, stock: 1 })
-      const solicitudes = await Promise.all([1, 2].map((n) => enviarVenta(n, recurso)))
-      const resultados = await Promise.all(solicitudes.map((op, indice) => esperarVenta(indice + 1, op.operacionId)))
+      const resultados = await Promise.all([1, 2].map((n) => enviarVenta(n, producto.productoId, sucursalId)))
       const coordinador = coordinadorActual(estado)
       if (!coordinador) throw new Error('No se pudo determinar el coordinador para consultar la auditoría.')
       const consulta = `centralizado/auditoria?recurso=${encodeURIComponent(recurso)}`
       const eventos = await nodo(coordinador, consulta)
       const esperados = resultados.map((op) => ({
-        nodo: op.nodo,
-        estado: op.resultado?.estado ?? 'SIN_RESULTADO',
-        operacionId: op.operacionId,
+        nodo: op.nodoOrigen,
+        estado: op.estado,
+        operacionId: op.operacionId ?? op.ventaId,
       }))
       const correctos = esperados.filter((r) => r.estado === 'CONFIRMADA').length === 1
         && esperados.filter((r) => r.estado === 'SIN_STOCK').length === 1
@@ -648,11 +682,7 @@ export default function App() {
         correcto: correctos,
         error: correctos ? '' : 'El clúster no produjo exactamente una CONFIRMADA y una SIN_STOCK.',
       })
-      for (const op of resultados) {
-        const sucursalPrueba = { nombre: 'Recurso concurrente' }
-        actualizarMovimiento(op.resultado, producto, sucursalPrueba, op.nodo)
-      }
-      await Promise.all([refrescarEstado(), recargarStocks()])
+      await Promise.all([refrescarEstado(), recargarStocks(), recargarVentas()])
     } catch (e) {
       setResultadoSimulacion({ error: `No se completó la simulación: ${errorTexto(e)}`, pasos: [], resultados: [] })
     } finally {
@@ -774,7 +804,23 @@ export default function App() {
       if (decisiones.some(([, estadoNodo]) => !estadoNodo || estadoNodo.decision === null)) {
         throw new Error('No todos los tenientes publicaron una decisión dentro de 10 segundos.')
       }
-      setResultadoConsenso({ operacionId: id, recurso, ajuste: -3, decisiones })
+      let rondaComandante
+      while (Date.now() < limite) {
+        rondaComandante = await nodo(coordinador, `consenso/ajustes/${id}`)
+        if (rondaComandante.aplicacion?.estado !== 'PENDIENTE') break
+        await new Promise((resolve) => setTimeout(resolve, 300))
+      }
+      if (!rondaComandante?.aplicacion) {
+        throw new Error('El coordinador no publicó el estado de aplicación del ajuste.')
+      }
+      setResultadoConsenso({
+        operacionId: id,
+        recurso,
+        ajuste: -3,
+        decisiones,
+        aplicacion: rondaComandante.aplicacion,
+      })
+      await recargarStocks()
     } catch (e) {
       setResultadoConsenso(`No se completó OM(1): ${errorTexto(e)}`)
     } finally {
@@ -799,6 +845,7 @@ export default function App() {
           irInventario={() => setVista('Inventario')} />}
         {vista === 'Inventario' && <VistaInventario productos={productos} sucursales={sucursales}
           existencias={existencias} movimientos={movimientos} errorStock={errorStock}
+          errorVentas={errorVentas}
           onCargarStock={cargarStockDemostracion} cargandoDemo={busy} />}
         {vista === 'Sistema distribuido' && <VistaSistema estado={estado} relojes={relojes}
           erroresRelojes={erroresRelojes} activos={activos} traidores={traidores} busy={busy}
